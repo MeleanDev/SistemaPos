@@ -73,14 +73,33 @@ Recargar: `recargarDataTable('#datatable_x', resetPaging = false)`.
 - Dentro de un modal, `modalSelector` es **obligatorio** (evita problemas de foco y z-index).
 - Tras repoblar `<option>` dinámicamente: `$select.trigger('change.select2')` o `establecerValorSelect2`.
 
-### Utilidades
-`desglosarCedula(cedula)` → `{ tipo, prefijo, numero }` · `desglosarTelefono(tel)` → `{ codigo, prefijo, numero }` · `aplicarRestriccionesInput()`.
+### Utilidades (`utilidades.component.js`)
+`desglosarCedula(cedula)` → `{ tipo, prefijo, numero }` · `desglosarTelefono(tel)` → `{ codigo, prefijo, numero }` · `aplicarRestriccionesInput()` · `formatearFecha(str, placeholder='--')` (`DD/MM/YYYY`) · `formatearHora(str, placeholder='--:--')` (`hh:mm AM/PM`) · `formatearFechaHora(str, placeholder='--')` · `formatearFechaParaInput(str)` (`YYYY-MM-DD`).
+
+- *Huérfano:* `public/estilos/jsPropios/components/config.js` NO se carga en `js-components.blade.php` (`window.CONFIG_POS` se inyecta inline desde `config('pos.*')` en `js-components.blade.php:3-24`).
 
 ### Toasts y confirmaciones
 `window.notificacion.fire({ icon, title, text })` (toast SweetAlert2), `window.confirmarAccion(config, callback)`, `window.mostrarErroresValidacion(xhr, titulo)`. Vienen de `Sistema.components.alert.*`.
 
 ### `CalculosCompra` (`calculos-compra.component.js`)
-Centraliza cálculos bimonetarios de compras/recepciones (`normalizarNumero`, `calcularPreciosDesdeMargen`, `calcularMargenDesdePrecio`, `calcularEquivalenteMoneda`, `calcularFechaVencimientoCredito`). Úsalo en recepciones; no reimplementes márgenes ni conversiones USD/Bs.
+Centraliza cálculos bimonetarios de compras/recepciones (`window.CalculosCompra`). Métodos reales:
+- `normalizarNumero(val)` → parsea strings ES/US a `float`.
+- `calcularPreciosDesdeMargen({ costo, flete, ivaPorcentaje, aplicaIva?, margenDetal, margenMayorista, tasaCompra, tasaVenta, moneda ('USD'|'VES'), usarFormulaTcMenor })`:
+  - `esVes = moneda === 'VES'`, `tasaMenor = tCompra < tVenta`.
+  - Si `!esVes && tasaMenor && usarFormulaTcMenor`: `costoBaseUsd = (costoInput * tCompra) / tVenta`, `costoBaseBs = costoBaseUsd * tVenta` (ídem `fleteUsd`/`fleteBs`).
+  - Si `!esVes` (resto de casos): `costoBaseUsd = costoInput`, `costoBaseBs = tasaMenor ? costoBaseUsd * tVenta : costoBaseUsd * tCompra`.
+  - Si `esVes`: `costoBaseBs = costoInput`, `costoBaseUsd = tasaMenor ? costoBaseBs / tCompra : costoBaseBs / tVenta`.
+  - `ivaUnitario = aplicaIva && ivaPorcentaje > 0 ? costoBase * (ivaPorcentaje / 100) : 0`; `costoTotal = costoBase + ivaUnitario + flete`; `costoSinIva = costoBase + flete`.
+  - Precios venta: si `!esVes && !tasaMenor` (`tCompra >= tVenta`), `precioUsd = (costo * (1 + margen/100) * tCompra) / tVenta`; en cualquier otro caso, `precioUsd = costo * (1 + margen/100)`. Siempre `precioBs = precioUsd * tVenta`.
+- `calcularMargenDesdePrecio({ costo, flete, precio, tipoPrecio ('con_iva'|'sin_iva'), tasaCompra, tasaVenta, moneda, usarFormulaTcMenor, ivaPorcentaje, aplicaIva? })` → `{ margen, precioUsd, precioBs, precioConIvaUsd, precioConIvaBs }`.
+- `calcularEquivalenteMoneda(monto, moneda, tasaCompra, tasaVenta, usarFormulaTcMenor = false)` → `{ usd, bs }`.
+- `calcularFechaVencimientoCredito(fechaEmisionStr, diasCredito)` → `{ fechaISO, fechaFormateada }`.
 
-## 3. Pestañas con tablas
+> **Alertas de integración JS↔PHP:**
+> 1. `recepcion.js` sí pasa `usarFormulaTcMenor`, pero `Recepcion\CrearRequest` omite `detalles.*.costo_unitario_bs`, haciendo que `RecepcionClass::guardar` vuelva a aplicar `(costo * tCompra) / tVenta` una segunda vez.
+> 2. `recepcionMoto.js` y `moto.js` llaman `CalculosCompra` sin pasar `usarFormulaTcMenor` (siempre `false`).
+
+## 3. Pestañas con tablas y estado real JS
 En cada `button[data-bs-toggle="pill"|"tab"]` escucha `shown.bs.tab` y ejecuta `$.fn.dataTable.tables({ visible: true, api: true }).columns.adjust()` (y `.responsive.recalc()` si aplica), o las tablas ocultas se renderizan con ancho incorrecto.
+
+- *Estado verificado:* los 25 módulos en `public/estilos/jsPropios/*.js` cumplen el estándar (0 `$.ajax`, 0 `window.x =`, 0 comentarios). Únicas desviaciones fuera/puntuales: `Sistema/layouts/header.blade.php:191` (`$.ajax` inline al cambiar empresa) y `public/estilos/jsPropios/servicio.js:92` (`bg-light` en badge "Exento").

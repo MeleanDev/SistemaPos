@@ -37,4 +37,4 @@ Antes de tocar una pantalla activa también `pos-architecture` (`ui-estandar.md`
 - No dupliques endpoints ni servicios para "adaptar" la acción a otra pantalla; reutiliza.
 - No toques la lógica de negocio: eso es `pos-flujos`. Si al mover una acción falta una regla de negocio, regístrala en el backlog de `pos-flujos`.
 - Si el usuario cambia dónde debe vivir una acción, actualiza `mapa-pantallas.md` **primero**.
-- Dependencias de orden: no rediseñes una pantalla cuyo flujo de `pos-flujos` aún no está implementado (por ejemplo, el botón Anular en Facturas depende de B-09).
+- Dependencias de orden: no rediseñes una pantalla cuyo flujo de `pos-flujos` aún no está implementado (por ejemplo, completar P-50 en Facturas exige asegurar que `modalAnularFactura` envíe el formulario correctamente a `B-09`).

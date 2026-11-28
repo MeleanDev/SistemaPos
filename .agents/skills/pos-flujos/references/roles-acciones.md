@@ -34,13 +34,19 @@ Reglas: SuperAdmin invisible a Admin/Operador/Vendedor. Admin solo asigna empres
 | Abonar CXP / recepciones / traslados / ajustes | permisos propios | ✅ | ✅ | 🔑 | ❌ |
 | Reportes financieros | `reportes.ver` | ✅ | ✅ | ❌ | ❌ |
 | Reporte de vendedores | `reportes.vendedores` | todos | todos | ❌ | solo propios |
-| Consultor de precios | `consultor.ver` (nuevo) | ✅ | ✅ | ✅ | ✅ |
-| Dashboard | `dashboard.ver` o autenticado + datos filtrados | ✅ | ✅ | limitado | limitado |
+| Consultor de precios | `consultor.ver` | ✅ | ✅ | ✅ | ✅ |
+| Dashboard | `auth` (widgets filtrados por permiso en `PanelPrincipalClass`) | ✅ | ✅ | limitado | limitado |
 
 ## 3. Reglas de implementación
 - Usar `@can`/middleware por permiso. Eliminar `hasRole(['SuperAdmin','Admin','superadmin','admin','administrador'])` fuera de SuperAdmin; el Admin recibe sus capacidades vía permisos del seeder.
 - Los permisos "propios" (preventa propia, turno propio, vendedor propio) se imponen en servidor, no solo ocultando botones.
 - `authorize()` de los FormRequest sensibles debe usar `$this->user()->can(...)` además del middleware de ruta.
-- Reportes: dividir en `reportes.ver` (ventas/ingresos), `reportes.financieros` (rentabilidad, créditos), `reportes.inventario`, `reportes.vendedores`.
-- Rutas sin permiso hoy (`panel-principal`, `consultor-precios*`) deben llevar permiso o filtrar datos sensibles (costos).
-- Métodos de pago hoy van por `role:SuperAdmin`: se acepta (D4); alternativa válida: usar `permission:metodos_pago.*` solo asignado a SuperAdmin.
+- Reportes: `reportes.ver` (ventas/ingresos, flujo de caja), `reportes.financieros` (rentabilidad, créditos, libro de ventas), `reportes.inventario`, `reportes.vendedores`, `cajas.arqueo` (cuadre diario), `ventas.anular` (devoluciones/anulaciones).
+- Métodos de pago y Empresas van por `role:SuperAdmin` (D4).
+
+## 4. Hallazgos y brechas reales en código actual (auditoría)
+1. **~20 llamadas residuales a `hasAnyRole(['SuperAdmin','Admin'])` / `hasRole('Vendedor')`** en `VentaClass`, `CajaClass`, `PanelPrincipalClass`, `VendedorClass`, `CuentaPorCobrarClass`, `CajaController`, `FacturaController`, `ReporteController`, `ReporteVendedorController`, 5 FormRequests y `cxc.blade.php:503`.
+2. **Escalada e hijack en `UsuarioClass` (`L345-512`):** un usuario con `usuarios.crear/editar/permisos` puede secuestrar usuarios inactivos de otra empresa o `SuperAdmin` inactivos, crear/editar usuarios `Admin`, o asignar permisos de `SuperAdmin`; además al editar un usuario multi-empresa un `Admin` le desasigna las empresas ajenas.
+3. **Cruce Seeder (78) vs UI `permisos_modulos` (60):** faltan `cajas.{crear,editar,eliminar}` y `usuarios.{ver,crear,editar,permisos,eliminar}` en el modal de permisos; y existen 2 permisos huérfanos sin uso (`usuarios.asignar_empresas`, `logs.ver`).
+4. **Rutas POS/Impresión/Cliente rápido (`routes/admin.php:46-62`):** `/pos/imprimir*`, `/descargar-pdf*` y `/garantia*` exigen `pos.acceso` en lugar de `ventas.ver` (bloquea Facturas sin POS y permite a un Vendedor ver facturas ajenas); `/pos/guardar-cliente-rapido` no exige `clientes.crear`.
+5. **Otros:** no hay middleware que valide `User.estado === true` en sesiones ya iniciadas; las rutas `/motos*`, `/modelos-motos*` y `/recepciones-motos*` no verifican `$empresa->maneja_motos`.

@@ -14,6 +14,7 @@ Esta skill es corta a propósito. Lee las reglas de abajo y **carga solo la refe
 | Escribir o cambiar Blade / estilos / modales | `references/ui-estandar.md` y `references/componentes-blade.md` |
 | Escribir o cambiar JS de un módulo | `references/javascript-helpers.md` |
 | Escribir controlador, request, servicio o ruta | `references/backend.md` y `references/permisos.md` |
+| Modelos, tablas, enums, tasas BD, impresión por tenant, CLI | `references/modelo-datos.md` |
 | Entender el negocio (POS, kardex, cajas, recepciones, comisiones) | `references/dominio-modulos.md` |
 | Refactorizar o auditar un módulo / ver su estado | `references/protocolo-refactor.md` |
 | Saber **qué debe hacer** el negocio (factura, anulación, caja, vendedores, roles, reportes) | skill `pos-flujos` (gana sobre `dominio-modulos.md` si difieren) |
@@ -59,11 +60,11 @@ Laravel + Blade · Bootstrap 5 + CSS propio · jQuery · DataTables (yajra, `dat
 ## 5. Glosario de nombres que se confunden
 - **`<x-datatable>`** = tabla HTML · **`@include('Sistema.components.datatable')`** = carga librerías/tema de DataTables · **`crearDataTable`** = inicialización JS. Van juntos.
 - **`<x-btn-action>`** = CTA con gradiente solo en `@section('acciones')` · **`<x-button>`** = botón genérico.
-- **No usar (huérfanos):** `Sistema/components/modal.blade.php`, `select2.blade.php`, `card-stat.blade.php`.
+- **No usar (huérfanos):** `Sistema/components/logoSistema.blade.php`, `Sistema/impresiones/ticket.blade.php` y `public/estilos/jsPropios/components/config.js` (el ticket activo es `Sistema/pages/empresa/ticket-venta.blade.php`; `window.CONFIG_POS` se inyecta en `Sistema/components/js-components.blade.php`).
 - **`Sistema.layouts.app`** ya incluye jQuery, Bootstrap, Select2, SweetAlert2, Chart.js y todos los helpers JS; las vistas solo agregan su propio JS en `@section('scripts')`.
 
 ## 6. Deuda conocida
-Varios módulos antiguos aún incumplen alguna regla (ver estados ⚠️ en `references/protocolo-refactor.md`). Es deuda, no ejemplo a copiar: en código nuevo o refactorizado aplica siempre el estándar. No reescribas módulos ajenos a la tarea sin que el usuario lo pida.
+Solo 6 de los 25 módulos cumplen al 100% el checklist (`Almacenes`, `Proveedores`, `Métodos de Pago`, `Categorías`, `Consultor de Precios`, `Configuración Inicial`); los otros 19 tienen desviaciones puntuales documentadas como `⚠️` en `references/protocolo-refactor.md`. Es deuda, no ejemplo a copiar: en código nuevo o refactorizado aplica siempre el estándar. No reescribas módulos ajenos a la tarea sin que el usuario lo pida.
 
 ## 7. Cuando algo no está claro
 Si dos fuentes se contradicen, **gana el código real** (`components/*.blade.php`, `*.component.js`) sobre la documentación; luego corrige la documentación. Si sigue ambiguo, pregunta al usuario en vez de inventar.

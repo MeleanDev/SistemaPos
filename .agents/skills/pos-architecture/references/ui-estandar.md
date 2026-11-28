@@ -77,3 +77,10 @@ Chart.js (CDN cargado en el layout). Barras con `borderRadius: 6`, leyenda propi
 
 ## 6. Iconos estándar
 Usuarios/Clientes `fa-users`, `fa-user-plus`, `fa-user-edit`, `fa-user-shield`, `fa-user-tag` · Empresas/Sedes `fa-building`, `fa-store`, `fa-landmark` · Proveedores/Recepción `fa-truck-moving`, `fa-dolly` · Pagos `fa-credit-card`, `fa-money-bill-wave`, `fa-dollar-sign` · Inventario `fa-boxes-stacked`, `fa-warehouse` · POS/Facturación `fa-cash-register`, `fa-receipt` · Reportes/Config `fa-chart-line`, `fa-sliders-h` · Vendedores `fa-user-tie`.
+
+## 7. Deuda UI conocida (no copiar)
+Las pantallas administrativas cumplen con el estándar de cero `bg-light`/`table-light`/`alert-light` (solo quedan `bg-light` en `recepcion-imprimir.blade.php`, `recepcion-moto-imprimir.blade.php` y `servicio.js:92`), pero persiste deuda heredada en:
+- **23 modales escritos a mano** (`<div class="modal fade">`) en `pos.blade.php` (12), `kardex.blade.php` (3), `cxc.blade.php` (2), `cxp.blade.php` (2), `recepcion.blade.php` (2), `recepcion-moto.blade.php` (1) y `caja.blade.php` (`modalCorteX`).
+- **Tablas DataTable manuales** en `cxc.blade.php:115` y `cxp.blade.php:115` (sin `<x-datatable>`).
+- **Switches dentro de tarjetas con borde** en `empresa.blade.php:68-124`, `reportes.blade.php:532-537`, `recepcion.blade.php:918-998` y `recepcion-moto.blade.php:1090-1170`.
+- **Inputs documento/teléfono manuales** en `configuracion.blade.php:66-118` y CTAs en `@section('acciones')` usando `<x-button>` en `moto.blade.php:15` y `facturas.blade.php:13`.

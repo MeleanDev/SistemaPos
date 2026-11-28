@@ -44,6 +44,15 @@ esperado = apertura
 - Al cerrar guardar: conteo, esperado, diferencia por moneda, `cerrado_por_id`, totales.
 - Reimpresión Z/X disponible siempre; el Z cerrado no se recalcula.
 
-## 7. Cajas (catálogo)
+## 7. Cajas (catálogo) y estados reales
 - CRUD por empresa; desactivar solo sin turno abierto.
 - Borrar un usuario **no** debe borrar sus turnos (FK `restrict`/`nullOnDelete`, nunca `cascade`).
+- **Valor real en BD (`caja_turnos.estado`):** enum `'abierta' | 'cerrada'` (siempre en femenino; consultar `'abierto'` devuelve vacío).
+
+## 8. Hallazgos y bugs reales en código actual (auditoría)
+1. **Fuga del cierre ciego en 3 lugares:** `CajaController::reporteX()` (`L232-235`) solo borra `efectivo_esperado_usd/bs` pero deja todos los sumandos para calcularlo; `imprimirReporteX()` (`L273-284`) ni siquiera quita `efectivo_esperado_*`; y `PanelPrincipalClass.php:295-312` expone `total_en_caja_usd` a cualquiera con `cajas.ver`.
+2. **Sin validación de dueño ni transacción en movimientos (`CajaClass.php:508-539`):** cualquier usuario con `cajas.movimientos` puede registrar ingresos/egresos en el turno abierto de otro cajero, y sin `DB::transaction` ni `lockForUpdate`.
+3. **Concurrencia sin `lockForUpdate`:** `aperturarTurno()` y `cerrarTurno()` (`CajaClass.php:189-206, 558`) usan `DB::transaction` pero no bloquean filas con `lockForUpdate()`.
+4. **Visibilidad e impresiones sin guarda:** `CajaController::listaTurnos()` (`L73-90`) no filtra por usuario para cajeros; `imprimirReporteZ()` (`L286-297`) no verifica que el turno esté `'cerrada'`.
+5. **Abonos CXC sin columna `moneda` (`CajaClass.php:338-355`):** `cuentas_por_cobrar_abonos` no guarda moneda; el arqueo adivina USD vs Bs buscando `"bs"`/`"ves"`/`"bolivar"` en `metodos_pago.nombre` (un método llamado `"Efectivo"` cobrado en Bs suma como USD).
+6. **Bug colateral:** `VendedorController.php:47` filtra `caja_turnos.estado = 'abierto'` en vez de `'abierta'`, dejando vacía la lista de turnos en liquidación de comisiones.

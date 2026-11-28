@@ -37,12 +37,13 @@ stateDiagram-v2
 **Validaciones del servidor (todas obligatorias)**
 - `empresaId` y `userId` del contexto autenticado, sin fallback.
 - Cada ítem: pertenece a la empresa; precio de lista = el del producto/servicio/moto según `tipo_venta`.
-  - Precio distinto al de lista o descuento > 0 requiere `ventas.descuentos`; el descuento tiene tope configurable (por defecto 100% solo Admin; Cajero máximo definido en config).
+  - Precio distinto al de lista o descuento > 0 (porcentaje o descuento especial fijo `descuento_usd` por renglón) requiere `ventas.descuentos`; el descuento tiene tope configurable (100% Admin; Cajero según config) y piso de costo (`precio_costo_usd`).
 - Almacén del ítem pertenece a la empresa y está activo.
 - **Stock suficiente** por almacén para productos físicos → si no alcanza, error (nunca recortar a 0).
 - Moto: `disponible` bajo `lockForUpdate`; Serial: pertenece al producto, al almacén y está `disponible`.
-- Método de pago existe y está activo (global). Moneda ∈ {USD, VES}.
+- Método de pago existe y está activo (global). Moneda ∈ {USD, VES, COP, EUR}.
 - Total y pagos recalculados en servidor.
+- **Impresión por tenant (`DocumentoImpresionClass`):** factura carta (`empresa_{id}/factura` → `factura-carta` → `comercial_clasica`), ticket 80mm (`ticket-venta`) y Hoja de Garantía (`/pos/garantia/{id}` y PDF).
 
 **Efectos (una transacción)**
 1. Correlativo `VEN-` y `numero_control` generados **bajo lock** (secuencia por empresa) con índice único `(empresa_id, codigo)` y `(empresa_id, numero_control)`.
@@ -100,8 +101,17 @@ Quién: `ventas.anular`. Cualquier momento. Requiere turno abierto (D6).
 
 ## 8. Cuentas por pagar (CXP) y compras
 
-- Se crea automáticamente al procesar una recepción (`recepciones`) con `condicion_pago = 'credito'`.
+- Se crea automáticamente al procesar una recepción (`recepciones` o `recepcion_motos`) con `condicion_pago = 'credito'`. *(Nota actual: las CXP originadas en `recepcion_motos` se crean con `recepcion_id = null`.)*
 - Permiso: `cxp.ver` para consultar estados de cuenta y `cxp.abonar` para registrar pagos.
 - **Abono específico (`abonarFacturaEspecifica`):** Aplica el pago a una factura de compra individual bajo `lockForUpdate()`, actualizando `monto_pagado_usd`, `saldo_pendiente_usd` y estado (`'parcial'` o `'pagada'`).
 - **Abono general FIFO (`abonarGeneralDeuda`):** Distribuye un monto global entre las deudas pendientes con el proveedor, amortizando o saldando primero las facturas más antiguas (`ORDER BY fecha_emision ASC FOR UPDATE`).
-- **Trazabilidad de caja:** Los abonos se asientan en `cuentas_por_pagar_abonos`. Si el pago se realiza con efectivo físico del cajón, se debe registrar un egreso en el turno de caja para mantener el cuadre del arqueo.
+- **Trazabilidad de caja:** Los abonos se asientan en `cuentas_por_pagar_abonos`. *(Comportamiento real actual: `CuentaPorPagarClass` NO exige turno abierto ni crea `CajaMovimiento`.)*
+
+## 9. Hallazgos y bugs reales en código actual (auditoría)
+1. **Bypass de `ventas.descuentos` (`VentaClass.php:710-756`, `GuardarVentaRequest.php:252-261`):** acepta `precioListaSinIva` como precio válido sin permiso y luego extrae IVA otra vez (~13.8% de descuento oculto).
+2. **Doble venta de misma moto/serial (`VentaClass.php:633-660`):** no valida `$cantidad == 1` ni seriales/motos repetidos dentro del mismo carrito antes de actualizar estados.
+3. **Contado mutando a crédito (`VentaClass.php:856-860`):** si `condicion_pago = 'contado'` y falta $0.01 por redondeo en Bs (o `pagos = []`), muta silenciosamente a `credito` y crea CXC.
+4. **Devoluciones (`ProcesarDevolucionRequest.php:55-85`, `VentaClass.php:1331-1474`):** el FormRequest exige `venta_id` en el body aunque viene en URL y descarta `moneda_reembolso` (fuerza `'USD'` en `caja_movimientos`); `devolucion_venta_detalles.subtotal_usd` guarda monto CON IVA (opuesto a `venta_detalles`); anular/devolver exige turno abierto aun sin movimiento de dinero (`credito`/`sin_reembolso`).
+5. **Deuda CXC resucitada (`VentaClass.php:1463-1474` + `CuentaPorCobrarClass.php:315,454`):** `procesarDevolucion` baja `cxc.saldo_pendiente_usd` sin bajar `monto_total_usd`, y un abono posterior recalcula `monto_total - pagado` reinyectando la deuda devuelta.
+6. **Tasa fantasma (`CuentaPorCobrarClass` / `CuentaPorPagarClass`):** leen `$empresa->tasa_usd` (inexistente) y caen en `1.0`. Además `CuentaPorPagarClass:99,289` consulta `Proveedor::findOrFail` sin `empresa_id` (IDOR).
+7. **Otros:** `clientes.cedula` es `VARCHAR(10)` en BD frente a `max:20` en Request (RIFs de 12 chars fallan 500); `FacturaController::kpis()` carga toda la tabla en memoria y da `conteo_hoy = 0` por comparar `Carbon` contra string; `modalAnularFactura` carece de `<form>` interno en Blade.

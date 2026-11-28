@@ -1,6 +1,6 @@
 ---
 name: pos-flujos
-description: Define CÓMO DEBE FUNCIONAR el negocio del SistemaPos - ciclo de vida de la factura (preventa, cobro, anulación, devolución), cajas y turnos, vendedores y comisiones, roles y quién puede qué, cuentas por cobrar y reportes. Úsala SIEMPRE que toques ventas, POS, facturas, cajas, turnos, vendedores, comisiones, devoluciones, anulaciones, CXC, roles/permisos de operación o reportes. Complementa a pos-architecture (que define CÓMO se escribe el código); esta define QUÉ debe hacer el sistema y el backlog de correcciones.
+description: Define CÓMO DEBE FUNCIONAR el negocio del SistemaPos - ciclo de vida de la factura (preventa, cobro, anulación, devolución), cajas y turnos, vendedores y comisiones, roles y quién puede qué, cuentas por cobrar y por pagar, compras/recepciones (productos, motos, mixtas), inventario/Kardex y reportes. Úsala SIEMPRE que toques ventas, POS, facturas, cajas, turnos, vendedores, comisiones, devoluciones, anulaciones, CXC, CXP, recepciones, motos, inventario, roles/permisos de operación o reportes. Complementa a pos-architecture (que define CÓMO se escribe el código); esta define QUÉ debe hacer el sistema y el backlog de correcciones.
 ---
 
 # POS — Flujos de negocio (fuente de verdad)
@@ -14,6 +14,7 @@ Esta skill es la **especificación funcional**. `pos-architecture` manda en el *
 | Venta, POS, preventa, factura, anulación, devolución | `references/flujo-factura.md` |
 | Cajas, turnos, Corte X, Cierre Z, movimientos, arqueo | `references/cajas-turnos.md` |
 | Vendedores, comisiones | `references/vendedores-comisiones.md` |
+| Recepciones (productos, motos, mixta), borradores, tasas compra/venta, motos, seriales, Kardex | `references/compras-inventario-motos.md` |
 | Roles, permisos, quién puede qué | `references/roles-acciones.md` |
 | Reportes, dashboard, totales | `references/reportes.md` |
 | Implementar correcciones (trabajo para otra IA) | `references/backlog.md` (ordenado, con criterios de aceptación) |
