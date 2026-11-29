@@ -42,7 +42,7 @@ class ActualizarRequest extends BaseRequest
             ],
             'numero_chasis' => ['required', 'string', 'max:50'],
             'numero_motor' => ['required', 'string', 'max:50'],
-            'certificado_origen' => ['nullable', 'string', 'max:50'],
+            'certificado_origen' => ['nullable', 'string', 'max:100'],
             'placa' => ['nullable', 'string', 'max:20'],
             'almacen_id' => [
                 'required',

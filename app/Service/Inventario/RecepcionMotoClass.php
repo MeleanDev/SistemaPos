@@ -625,7 +625,7 @@ class RecepcionMotoClass
                             'numero_niv' => strtoupper(trim($serial['numero_niv'])),
                             'numero_chasis' => strtoupper(trim($serial['numero_chasis'])),
                             'numero_motor' => strtoupper(trim($serial['numero_motor'])),
-                            'certificado_origen' => strtoupper(trim($serial['certificado_origen'])),
+                            'certificado_origen' => ! empty(trim((string) ($serial['certificado_origen'] ?? ''))) ? strtoupper(trim((string) $serial['certificado_origen'])) : null,
                             'placa' => ! empty($serial['placa']) ? strtoupper(trim($serial['placa'])) : null,
                             'costo_base_usd' => $det['costo_unitario_usd'],
                             'costo_base_bs' => $det['costo_unitario_bs'],

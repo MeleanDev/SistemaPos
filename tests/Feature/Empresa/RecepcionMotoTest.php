@@ -648,3 +648,104 @@ test('rechaza terminantemente el procesamiento si el monto de la factura no coin
     $response->assertStatus(422)
         ->assertJsonValidationErrors(['monto_bruto_usd']);
 });
+
+test('permite procesar recepcion de motos sin certificado de origen e imprimir correctamente', function () {
+    $empresa = Empresa::create([
+        'rif' => 'J-22223333-4',
+        'nombre' => 'Motos Sin Certificado',
+        'razon_social' => 'Motos Sin Certificado C.A.',
+        'direccion' => 'Av. Principal',
+        'maneja_motos' => true,
+        'estado' => true,
+    ]);
+
+    $almacen = Almacen::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'ALM-SIN-CERT',
+        'nombre' => 'Almacén Motos',
+        'tipo' => 'principal',
+        'estado' => true,
+    ]);
+
+    $proveedor = Proveedor::create([
+        'empresa_id' => $empresa->id,
+        'rif' => 'J-33334444-5',
+        'nombre' => 'Distribuidora Moto',
+        'razon_social' => 'Distribuidora Moto C.A.',
+        'direccion' => 'Zona Norte',
+        'estado' => true,
+    ]);
+
+    $user = User::factory()->create(['estado' => true]);
+    $user->syncRoles('SuperAdmin');
+    $user->empresas()->attach($empresa->id, ['es_predeterminada' => true, 'estado' => true]);
+
+    $payload = [
+        'almacen_id' => $almacen->id,
+        'proveedor_id' => $proveedor->id,
+        'tipo_documento' => 'factura',
+        'numero_documento' => 'FACT-NOCERT-001',
+        'moneda_documento' => 'USD',
+        'tasa_cambio' => 50.00,
+        'fecha_emision' => now()->toDateString(),
+        'fecha_recepcion' => now()->toDateString(),
+        'condicion_pago' => 'contado',
+        'monto_bruto_usd' => 1856.00,
+        'detalles' => [
+            [
+                'tipo_item' => 'moto',
+                'referencia' => 'MOTO-NC-1',
+                'marca' => 'Bera',
+                'modelo' => 'SBR 150',
+                'anio' => '2026',
+                'color' => 'Azul',
+                'cilindrada' => '150cc',
+                'cantidad' => 2,
+                'costo_unitario_usd' => 800.00,
+                'aplica_iva' => true,
+                'iva_porcentaje' => 16.00,
+                'seriales' => [
+                    [
+                        'numero_niv' => '8A1BERANOCERT0001',
+                        'numero_chasis' => 'CHASIS-NC-001',
+                        'numero_motor' => 'MOTOR-NC-001',
+                        'almacen_id' => $almacen->id,
+                    ],
+                    [
+                        'numero_niv' => '8A1BERANOCERT0002',
+                        'numero_chasis' => 'CHASIS-NC-002',
+                        'numero_motor' => 'MOTOR-NC-002',
+                        'certificado_origen' => '',
+                        'almacen_id' => $almacen->id,
+                    ],
+                ],
+            ],
+        ],
+    ];
+
+    $response = $this->actingAs($user)
+        ->withSession(['empresa_activa_id' => $empresa->id])
+        ->postJson(route('recepcion_moto'), $payload);
+
+    $response->assertOk()
+        ->assertJsonPath('success', true);
+
+    $recepcionId = $response->json('data.id');
+
+    $this->assertDatabaseHas('motos', [
+        'empresa_id' => $empresa->id,
+        'numero_niv' => '8A1BERANOCERT0001',
+        'certificado_origen' => null,
+    ]);
+    $this->assertDatabaseHas('motos', [
+        'empresa_id' => $empresa->id,
+        'numero_niv' => '8A1BERANOCERT0002',
+        'certificado_origen' => null,
+    ]);
+
+    $this->actingAs($user)
+        ->withSession(['empresa_activa_id' => $empresa->id])
+        ->get(route('recepcion_moto.imprimir', $recepcionId))
+        ->assertOk()
+        ->assertSee('--');
+});

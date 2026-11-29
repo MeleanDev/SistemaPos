@@ -367,7 +367,7 @@
                             <td class="font-mono fw-bold text-dark text-center" style="font-size: 9.5px;">{{ $moto->numero_niv }}</td>
                             <td class="font-mono text-center" style="font-size: 9.5px;">{{ $moto->numero_chasis }}</td>
                             <td class="font-mono text-center" style="font-size: 9.5px;">{{ $moto->numero_motor }}</td>
-                            <td class="font-mono text-center" style="font-size: 9.5px;">{{ $moto->certificado_origen }}</td>
+                            <td class="font-mono text-center" style="font-size: 9.5px;">{{ $moto->certificado_origen ?: '--' }}</td>
                             <td class="font-mono text-center">{{ $moto->placa ?: '--' }}</td>
                             <td class="text-center" style="font-size: 9.5px;">{{ $moto->almacen->nombre ?? 'N/A' }}</td>
                             <td class="text-end font-mono fw-bold text-dark">$ {{ number_format($moto->precio_costo_usd, 2, ',', '.') }}</td>

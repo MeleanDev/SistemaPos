@@ -1105,7 +1105,7 @@ const generarMatrizSeriales = function (serialesExistentes = []) {
                     <input type="text" class="form-control form-control-sm input-serial-matrix serial-motor" placeholder="N° Motor..." maxlength="100" value="${motorVal}" required>
                 </td>
                 <td>
-                    <input type="text" class="form-control form-control-sm input-serial-matrix serial-origen" placeholder="Cert. Origen..." maxlength="100" value="${origenVal}" required>
+                    <input type="text" class="form-control form-control-sm input-serial-matrix serial-origen" placeholder="Opcional..." maxlength="100" value="${origenVal}">
                 </td>
                 <td>
                     <input type="text" class="form-control form-control-sm input-serial-matrix serial-placa" placeholder="Placa..." maxlength="50" value="${placaVal}">
@@ -1310,7 +1310,7 @@ const agregarLoteAFactura = function () {
         const placa = $(this).find(".serial-placa").val().trim().toUpperCase();
         const almacenId = $(this).find(".serial-almacen").val();
 
-        if (!niv || !chasis || !motor || !origen) {
+        if (!niv || !chasis || !motor) {
             faltanSeriales = true;
             return false;
         }
@@ -1329,7 +1329,7 @@ const agregarLoteAFactura = function () {
         return notificacion.fire({
             icon: "warning",
             title: "Seriales Incompletos",
-            text: "Debes completar todos los campos obligatorios (N.I.V., Chasis, Motor, Cert. Origen) para cada una de las motos.",
+            text: "Debes completar todos los campos obligatorios (N.I.V., Chasis, Motor) para cada una de las motos.",
         });
     }
 
@@ -1761,7 +1761,7 @@ const verSerialesLote = function (index) {
                 <td><span class="badge bg-white text-dark border shadow-xs font-monospace">${s.numero_niv}</span></td>
                 <td>${s.numero_chasis}</td>
                 <td>${s.numero_motor}</td>
-                <td><span class="badge bg-success-subtle text-success border border-success-subtle">${s.certificado_origen}</span></td>
+                <td>${s.certificado_origen ? `<span class="badge bg-success-subtle text-success border border-success-subtle">${s.certificado_origen}</span>` : '<span class="text-muted fst-italic">N/A</span>'}</td>
                 <td>${s.placa || '<span class="text-muted fst-italic">N/A</span>'}</td>
             </tr>
         `;
@@ -2409,8 +2409,8 @@ const verDetalle = async function (id) {
                             <div class="p-2 border rounded-3 bg-white shadow-xs mb-1 font-monospace small">
                                 <strong>NIV:</strong> ${m.numero_niv} |
                                 <strong>Chasis:</strong> ${m.numero_chasis} |
-                                <strong>Motor:</strong> ${m.numero_motor} |
-                                <strong>Cert. Origen:</strong> ${m.certificado_origen}
+                                <strong>Motor:</strong> ${m.numero_motor}
+                                ${m.certificado_origen ? ` | <strong>Cert. Origen:</strong> ${m.certificado_origen}` : ""}
                                 ${m.placa ? ` | <strong>Placa:</strong> ${m.placa}` : ""}
                             </div>
                         `;

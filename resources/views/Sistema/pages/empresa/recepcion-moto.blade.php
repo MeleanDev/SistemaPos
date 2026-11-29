@@ -614,8 +614,8 @@
                                                             class="text-danger">*</span></th>
                                                     <th style="min-width: 150px;">N° Motor <span
                                                             class="text-danger">*</span></th>
-                                                    <th style="min-width: 150px;">Certificado de Origen <span
-                                                            class="text-danger">*</span></th>
+                                                    <th style="min-width: 150px;">Certificado de Origen <small
+                                                            class="text-muted">(Opcional)</small></th>
                                                     <th style="min-width: 100px;">Placa <small
                                                             class="text-muted">(Opcional)</small></th>
                                                     <th style="min-width: 140px;">Almacén Destino</th>

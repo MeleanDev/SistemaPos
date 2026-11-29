@@ -119,7 +119,9 @@ class MotoClass
             'numero_niv' => $datos['numero_niv'] ?? $moto->numero_niv,
             'numero_chasis' => $datos['numero_chasis'] ?? $moto->numero_chasis,
             'numero_motor' => $datos['numero_motor'] ?? $moto->numero_motor,
-            'certificado_origen' => $datos['certificado_origen'] ?? $moto->certificado_origen,
+            'certificado_origen' => array_key_exists('certificado_origen', $datos)
+                ? (! empty(trim((string) $datos['certificado_origen'])) ? strtoupper(trim((string) $datos['certificado_origen'])) : null)
+                : $moto->certificado_origen,
             'almacen_id' => $datos['almacen_id'] ?? $moto->almacen_id,
             'placa' => ! empty($datos['placa']) ? strtoupper(trim($datos['placa'])) : $moto->placa,
             'costo_base_usd' => $costoBaseUsd,
