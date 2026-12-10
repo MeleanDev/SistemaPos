@@ -288,11 +288,38 @@ class ProductoClass
 
             if ($serialId && $serialesActuales->has($serialId)) {
                 $serialExistente = $serialesActuales->get($serialId);
+
+                if ($serialExistente->estado !== 'disponible') {
+                    $procesadosIds[] = $serialId;
+
+                    continue;
+                }
+
+                $almacenAnteriorId = (int) $serialExistente->almacen_id;
+
                 $serialExistente->update([
                     'numero_serial' => $numeroSerial,
                     'variante_color' => $varianteColor,
                     'almacen_id' => $almacenId,
                 ]);
+
+                if ($almacenAnteriorId !== $almacenId) {
+                    $stockOrigen = ProductoStockAlmacen::where('producto_id', $producto->id)
+                        ->where('almacen_id', $almacenAnteriorId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($stockOrigen && (float) $stockOrigen->cantidad_actual >= 1) {
+                        $stockOrigen->decrement('cantidad_actual', 1);
+
+                        $stockDestino = ProductoStockAlmacen::firstOrCreate(
+                            ['producto_id' => $producto->id, 'almacen_id' => $almacenId],
+                            ['cantidad_actual' => 0, 'cantidad_reservada' => 0]
+                        );
+                        $stockDestino->increment('cantidad_actual', 1);
+                    }
+                }
+
                 $procesadosIds[] = $serialId;
             } else {
                 $nuevoSerial = ProductoSerial::create([

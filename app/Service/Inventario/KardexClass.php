@@ -7,6 +7,7 @@ use App\Models\EmpresaMoneda;
 use App\Models\Kardex;
 use App\Models\MovimientoInventario;
 use App\Models\Producto;
+use App\Models\ProductoSerial;
 use App\Models\ProductoStockAlmacen;
 use Carbon\Carbon;
 use Exception;
@@ -523,7 +524,7 @@ class KardexClass
             foreach ($detalles as $item) {
                 $productoId = (int) $item['producto_id'];
                 $cantidad = (float) $item['cantidad'];
-                $producto = Producto::findOrFail($productoId);
+                $producto = Producto::where('empresa_id', $empresaId)->findOrFail($productoId);
 
                 $costoUsd = (float) $producto->precio_costo_usd;
                 $costoBs = round($costoUsd * $tasaUsd, 4);
@@ -557,6 +558,35 @@ class KardexClass
                     'costo_unitario_bs' => $costoBs,
                     'motivo' => "Traslado desde {$almacenOrigen->nombre} - Ref: {$codigo} ({$motivo})",
                 ]);
+
+                if ($producto->maneja_seriales) {
+                    $cantidadEntera = (int) round($cantidad);
+                    if ($cantidadEntera > 0) {
+                        $serialesIds = ! empty($item['seriales_ids']) && is_array($item['seriales_ids'])
+                            ? array_values(array_filter(array_map('intval', $item['seriales_ids'])))
+                            : [];
+
+                        $querySeriales = ProductoSerial::where('empresa_id', $empresaId)
+                            ->where('producto_id', $productoId)
+                            ->where('almacen_id', $almacenOrigenId)
+                            ->where('estado', 'disponible');
+
+                        if (! empty($serialesIds)) {
+                            $querySeriales->whereIn('id', $serialesIds);
+                        }
+
+                        $serialesATrasladar = $querySeriales
+                            ->orderBy('id', 'asc')
+                            ->limit($cantidadEntera)
+                            ->lockForUpdate()
+                            ->get();
+
+                        if ($serialesATrasladar->isNotEmpty()) {
+                            ProductoSerial::whereIn('id', $serialesATrasladar->pluck('id'))
+                                ->update(['almacen_id' => $almacenDestinoId]);
+                        }
+                    }
+                }
             }
 
             return $movimiento;

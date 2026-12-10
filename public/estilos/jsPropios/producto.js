@@ -303,6 +303,9 @@ const agregarFilaSerial = function (serialData = null) {
     const btnEliminar = esEditable
         ? `<button type="button" class="btn btn-outline-danger btn-sm rounded-circle shadow-xs" onclick="eliminarFilaSerial('${idFila}')" title="Eliminar serial" style="width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;"><i class="fas fa-trash-alt" style="font-size: 0.75rem;"></i></button>`
         : '<span class="text-muted" title="Serial bloqueado por venta"><i class="fas fa-lock small"></i></span>';
+    const hiddenAlmacen = !esEditable
+        ? `<input type="hidden" name="seriales[${contadorFilasSeriales}][almacen_id]" value="${almacenId}">`
+        : "";
 
     const filaHtml = `
         <tr id="${idFila}" class="align-middle fila-serial-item" data-estado="${estado}">
@@ -321,9 +324,10 @@ const agregarFilaSerial = function (serialData = null) {
                 <input type="text" class="form-control form-control-sm font-monospace input-serial-variante" name="seriales[${contadorFilasSeriales}][variante_color]" value="${varianteColor}" placeholder="Ej. Blanco / 220V" ${!esEditable ? "readonly" : ""}>
             </td>
             <td class="py-1.5 pe-2">
-                <select class="form-select form-select-sm font-monospace select-serial-almacen" name="seriales[${contadorFilasSeriales}][almacen_id]" required ${!esEditable ? "disabled" : ""}>
+                <select class="form-select form-select-sm font-monospace select-serial-almacen" ${esEditable ? `name="seriales[${contadorFilasSeriales}][almacen_id]" required` : "disabled"}>
                     ${opcionesAlmacen}
                 </select>
+                ${hiddenAlmacen}
             </td>
             <td class="py-1.5 text-center">
                 ${badgeEstado}

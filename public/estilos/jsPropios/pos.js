@@ -949,14 +949,15 @@ const abrirModalSeleccionarSerialPos = function (prod, almacenId = null, descuen
     $("#posSerialModalProdNombre").text(prod.nombre);
     $("#posSerialModalProdCodigo").text(`#${prod.codigo_interno || '0000'}`);
 
-    const almObj = posCatalogos.almacenes.find((a) => a.id === targetAlmId);
-    $("#posSerialModalAlmacenBadge").text(almObj ? almObj.nombre : "Almacén");
-
+    const almObj = posCatalogos.almacenes.find((a) => Number(a.id) === Number(targetAlmId));
     const todosSeriales = Array.isArray(prod.seriales_disponibles) ? prod.seriales_disponibles : [];
-    serialesDisponiblesModal = todosSeriales.filter((s) => !s.almacen_id || s.almacen_id === targetAlmId);
+    serialesDisponiblesModal = todosSeriales.filter((s) => !s.almacen_id || Number(s.almacen_id) === Number(targetAlmId));
 
     if (serialesDisponiblesModal.length === 0 && todosSeriales.length > 0) {
         serialesDisponiblesModal = todosSeriales;
+        $("#posSerialModalAlmacenBadge").text("Otros Almacenes");
+    } else {
+        $("#posSerialModalAlmacenBadge").text(almObj ? almObj.nombre : "Almacén");
     }
 
     $("#posFiltroSerialesModal").val("");
@@ -996,29 +997,55 @@ const renderizarListaSerialesModalPos = function () {
         return;
     }
 
+    const stockAlmacenesProd = Array.isArray(productoPendienteSerial?.prod?.stock_almacenes)
+        ? productoPendienteSerial.prod.stock_almacenes
+        : [];
+
     filtrados.forEach((s) => {
         const yaEnCarrito = posCarrito.some((it) => it.producto_serial_id === s.id);
+        const almSerialId = Number(s.almacen_id || productoPendienteSerial?.almacenId || posAlmacenActualId);
+        const almSerialObj = posCatalogos.almacenes.find((a) => Number(a.id) === almSerialId);
+        const almSerialNombre = almSerialObj ? almSerialObj.nombre : "Almacén";
+        const esOtroAlmacen = productoPendienteSerial && Number(productoPendienteSerial.almacenId) !== almSerialId;
+        const stkObj = stockAlmacenesProd.find((stk) => Number(stk.almacen_id) === almSerialId);
+        const stockEnAlmacen = stkObj ? parseFloat(stkObj.cantidad_actual || 0) : 0;
+        const sinStockEnAlmacen = stockEnAlmacen <= 0;
+
         const badgeColor = s.variante_color
             ? `<span class="badge bg-purple-subtle text-purple-emphasis border border-purple-subtle font-monospace ms-2"><i class="fas fa-palette me-1"></i>${s.variante_color}</span>`
             : '';
+        const badgeAlmacen = esOtroAlmacen
+            ? `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle font-monospace ms-2"><i class="fas fa-warehouse me-1"></i>${almSerialNombre}</span>`
+            : '';
+        const subtitulo = sinStockEnAlmacen
+            ? `<small class="text-danger font-monospace d-block fw-bold" style="font-size: 0.70rem;">Almacén: ${almSerialNombre} • Sin existencia en inventario (Stock: 0)</small>`
+            : `<small class="text-muted font-monospace d-block" style="font-size: 0.70rem;">Almacén: ${almSerialNombre} • Disponible para venta (Stock: ${stockEnAlmacen})</small>`;
+
+        let accionHtml = `<button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 font-monospace fw-bold shadow-xs" onclick="seleccionarSerialUnicoPos(${s.id}, '${s.numero_serial}', '${s.variante_color || ''}', ${almSerialId})"><i class="fas fa-cart-plus me-1"></i> Seleccionar</button>`;
+        if (yaEnCarrito) {
+            accionHtml = '<span class="badge bg-secondary rounded-pill font-monospace">Cargado</span>';
+        } else if (sinStockEnAlmacen) {
+            accionHtml = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill font-monospace">Sin stock</span>';
+        }
+
+        const iconoFondo = yaEnCarrito ? 'bg-secondary' : (sinStockEnAlmacen ? 'bg-danger' : 'bg-success');
+        const iconoClase = yaEnCarrito ? 'fa-ban' : (sinStockEnAlmacen ? 'fa-exclamation' : 'fa-check');
 
         const itemHtml = `
-            <div class="p-2.5 bg-white border rounded-3 d-flex align-items-center justify-content-between shadow-xs ${yaEnCarrito ? 'opacity-50' : ''}">
+            <div class="p-2.5 bg-white border rounded-3 d-flex align-items-center justify-content-between shadow-xs ${yaEnCarrito || sinStockEnAlmacen ? 'opacity-75' : ''}">
                 <div class="d-flex align-items-center gap-2">
-                    <div class="rounded-circle ${yaEnCarrito ? 'bg-secondary' : 'bg-success'} text-white d-flex align-items-center justify-content-center" style="width: 28px; height: 28px; font-size: 0.75rem;">
-                        <i class="fas ${yaEnCarrito ? 'fa-ban' : 'fa-check'}"></i>
+                    <div class="rounded-circle ${iconoFondo} text-white d-flex align-items-center justify-content-center" style="width: 28px; height: 28px; font-size: 0.75rem;">
+                        <i class="fas ${iconoClase}"></i>
                     </div>
                     <div>
                         <strong class="text-dark font-monospace" style="font-size: 0.88rem;">${s.numero_serial}</strong>
                         ${badgeColor}
-                        <small class="text-muted font-monospace d-block" style="font-size: 0.70rem;">Estado: Disponible para venta</small>
+                        ${badgeAlmacen}
+                        ${subtitulo}
                     </div>
                 </div>
                 <div>
-                    ${yaEnCarrito
-                        ? '<span class="badge bg-secondary rounded-pill font-monospace">Cargado</span>'
-                        : `<button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 font-monospace fw-bold shadow-xs" onclick="seleccionarSerialUnicoPos(${s.id}, '${s.numero_serial}', '${s.variante_color || ''}', ${s.almacen_id || posAlmacenActualId})"><i class="fas fa-cart-plus me-1"></i> Seleccionar</button>`
-                    }
+                    ${accionHtml}
                 </div>
             </div>
         `;
