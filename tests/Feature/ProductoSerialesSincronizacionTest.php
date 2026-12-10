@@ -284,3 +284,57 @@ it('sincroniza el almacén de los seriales disponibles al procesar un traslado d
     expect((float) $stockOrigen)->toBe(1.0);
     expect((float) $stockDestino)->toBe(2.0);
 });
+
+it('reconcilia el stock del almacén con los seriales disponibles excluyendo los vendidos al actualizar el producto', function () {
+    $seriales = [];
+    for ($i = 1; $i <= 4; $i++) {
+        $seriales[] = ProductoSerial::create([
+            'empresa_id' => $this->empresa->id,
+            'producto_id' => $this->producto->id,
+            'almacen_id' => $this->almacenOrigen->id,
+            'numero_serial' => "SN-AIR-DISP-0{$i}",
+            'estado' => 'disponible',
+        ]);
+    }
+
+    for ($i = 1; $i <= 2; $i++) {
+        $seriales[] = ProductoSerial::create([
+            'empresa_id' => $this->empresa->id,
+            'producto_id' => $this->producto->id,
+            'almacen_id' => $this->almacenOrigen->id,
+            'numero_serial' => "SN-AIR-VEND-0{$i}",
+            'estado' => 'vendido',
+        ]);
+    }
+
+    ProductoStockAlmacen::create([
+        'producto_id' => $this->producto->id,
+        'almacen_id' => $this->almacenOrigen->id,
+        'cantidad_actual' => 6,
+        'cantidad_reservada' => 0,
+    ]);
+
+    app(ProductoClass::class)->actualizar([
+        'tipo' => 'producto',
+        'categoria_id' => $this->categoria->id,
+        'codigo_interno' => $this->producto->codigo_interno,
+        'nombre' => $this->producto->nombre,
+        'unidad_medida' => 'unidad',
+        'maneja_seriales' => true,
+        'aplica_iva' => true,
+        'iva_porcentaje' => 16,
+        'aplica_igtf' => false,
+        'seriales' => collect($seriales)->map(fn (ProductoSerial $s) => [
+            'id' => $s->id,
+            'numero_serial' => $s->numero_serial,
+            'almacen_id' => $s->almacen_id,
+            'estado' => $s->estado,
+        ])->all(),
+    ], $this->producto->id, $this->empresa->id);
+
+    $stockActual = ProductoStockAlmacen::where('producto_id', $this->producto->id)
+        ->where('almacen_id', $this->almacenOrigen->id)
+        ->value('cantidad_actual');
+
+    expect((float) $stockActual)->toBe(4.0);
+});

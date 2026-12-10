@@ -295,30 +295,11 @@ class ProductoClass
                     continue;
                 }
 
-                $almacenAnteriorId = (int) $serialExistente->almacen_id;
-
                 $serialExistente->update([
                     'numero_serial' => $numeroSerial,
                     'variante_color' => $varianteColor,
                     'almacen_id' => $almacenId,
                 ]);
-
-                if ($almacenAnteriorId !== $almacenId) {
-                    $stockOrigen = ProductoStockAlmacen::where('producto_id', $producto->id)
-                        ->where('almacen_id', $almacenAnteriorId)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($stockOrigen && (float) $stockOrigen->cantidad_actual >= 1) {
-                        $stockOrigen->decrement('cantidad_actual', 1);
-
-                        $stockDestino = ProductoStockAlmacen::firstOrCreate(
-                            ['producto_id' => $producto->id, 'almacen_id' => $almacenId],
-                            ['cantidad_actual' => 0, 'cantidad_reservada' => 0]
-                        );
-                        $stockDestino->increment('cantidad_actual', 1);
-                    }
-                }
 
                 $procesadosIds[] = $serialId;
             } else {
@@ -331,28 +312,47 @@ class ProductoClass
                     'estado' => $estado ?: 'disponible',
                 ]);
                 $procesadosIds[] = $nuevoSerial->id;
-
-                if (($estado ?: 'disponible') === 'disponible') {
-                    $stockAlmacen = ProductoStockAlmacen::firstOrCreate(
-                        ['producto_id' => $producto->id, 'almacen_id' => $almacenId],
-                        ['cantidad_actual' => 0, 'cantidad_reservada' => 0]
-                    );
-                    $stockAlmacen->increment('cantidad_actual', 1);
-                }
             }
         }
 
         foreach ($serialesActuales as $id => $serial) {
             if (! in_array($id, $procesadosIds) && $serial->estado === 'disponible') {
-                $almacenId = $serial->almacen_id;
                 $serial->delete();
+            }
+        }
 
-                $stockAlmacen = ProductoStockAlmacen::where('producto_id', $producto->id)
-                    ->where('almacen_id', $almacenId)
-                    ->first();
-                if ($stockAlmacen && $stockAlmacen->cantidad_actual > 0) {
-                    $stockAlmacen->decrement('cantidad_actual', 1);
+        $conteoPorAlmacen = ProductoSerial::where('empresa_id', $empresaId)
+            ->where('producto_id', $producto->id)
+            ->where('estado', 'disponible')
+            ->selectRaw('almacen_id, COUNT(*) as total')
+            ->groupBy('almacen_id')
+            ->pluck('total', 'almacen_id');
+
+        $almacenesExistentes = ProductoStockAlmacen::where('producto_id', $producto->id)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('almacen_id');
+
+        $todosAlmacenesIds = $almacenesExistentes->keys()
+            ->merge($conteoPorAlmacen->keys())
+            ->unique();
+
+        foreach ($todosAlmacenesIds as $almId) {
+            $cantidadReal = (float) $conteoPorAlmacen->get($almId, 0);
+
+            if ($almacenesExistentes->has($almId)) {
+                $stockRow = $almacenesExistentes->get($almId);
+                if ((float) $stockRow->cantidad_actual !== $cantidadReal) {
+                    $stockRow->cantidad_actual = $cantidadReal;
+                    $stockRow->save();
                 }
+            } elseif ($cantidadReal > 0) {
+                ProductoStockAlmacen::create([
+                    'producto_id' => $producto->id,
+                    'almacen_id' => (int) $almId,
+                    'cantidad_actual' => $cantidadReal,
+                    'cantidad_reservada' => 0,
+                ]);
             }
         }
     }

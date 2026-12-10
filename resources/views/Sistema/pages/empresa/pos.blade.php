@@ -1925,6 +1925,7 @@
 <script>
     const urlDashboard = "{{ route('dashboard') }}";
     const urlPosDatos = "{{ url('/pos/datos') }}";
+    const urlPosBuscarProductos = "{{ url('/pos/buscar-productos') }}";
     const urlPosBuscarClientes = "{{ url('/pos/buscar-clientes') }}";
     const urlPosGuardarCliente = "{{ url('/pos/guardar-cliente-rapido') }}";
     const urlPosGuardarVenta = "{{ url('/pos/guardar') }}";

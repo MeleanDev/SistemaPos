@@ -19,6 +19,42 @@ let posVentaEnEsperaIdActual = null;
 let productoPendienteVariante = null;
 let productoPendienteSerial = null;
 let serialesDisponiblesModal = [];
+let posProductosCache = new Map();
+let posBusquedaProdSeq = 0;
+let posConsultaProdSeq = 0;
+let posConsultaDebounceTimer = null;
+
+const registrarProductosEnCachePos = function (items) {
+    if (!Array.isArray(items)) return;
+    items.forEach((p) => {
+        if (!p || !p.id) return;
+        const tipo = p.tipo_item || "producto";
+        posProductosCache.set(`${tipo}:${parseInt(p.id)}`, p);
+    });
+};
+
+const obtenerProductoCachePos = function (id, tipoItem = "producto") {
+    const key = `${tipoItem}:${parseInt(id)}`;
+    if (posProductosCache.has(key)) {
+        return posProductosCache.get(key);
+    }
+    return (posCatalogos.productos || []).find((p) => parseInt(p.id) === parseInt(id) && (p.tipo_item || "producto") === tipoItem) || null;
+};
+
+const buscarProductosPosServidor = async function (termino = "", limite = 25) {
+    const res = await peticionAjax({
+        url: urlPosBuscarProductos,
+        method: "GET",
+        data: {
+            termino: termino,
+            limite: limite,
+        },
+    });
+
+    const items = (res && res.success && Array.isArray(res.data)) ? res.data : [];
+    registrarProductosEnCachePos(items);
+    return items;
+};
 
 $(document).ready(function () {
     cargarDatosInicialesPos();
@@ -56,17 +92,21 @@ const cargarDatosInicialesPos = async function () {
             $("#posBadgeTasaDia").text(formatearMonto(posTasaDia, 2));
             $("#cobroModalTasa").text(formatearMonto(posTasaDia, 2));
 
+            const almacenPrevioId = posAlmacenActualId;
             const $selAlm = $("#posSelectAlmacen");
             const $selAlmMobile = $("#posSelectAlmacenMobile");
             $selAlm.empty();
             if ($selAlmMobile.length) $selAlmMobile.empty();
             if (Array.isArray(res.data.almacenes) && res.data.almacenes.length > 0) {
-                res.data.almacenes.forEach((a, idx) => {
-                    const optHtml = `<option value="${a.id}" ${idx === 0 ? "selected" : ""}>${a.nombre}</option>`;
+                const existePrevio = almacenPrevioId && res.data.almacenes.some((a) => parseInt(a.id) === parseInt(almacenPrevioId));
+                const almacenSeleccionadoId = existePrevio ? parseInt(almacenPrevioId) : parseInt(res.data.almacenes[0].id);
+                res.data.almacenes.forEach((a) => {
+                    const sel = parseInt(a.id) === almacenSeleccionadoId ? "selected" : "";
+                    const optHtml = `<option value="${a.id}" ${sel}>${a.nombre}</option>`;
                     $selAlm.append(optHtml);
                     if ($selAlmMobile.length) $selAlmMobile.append(optHtml);
                 });
-                posAlmacenActualId = parseInt(res.data.almacenes[0].id);
+                posAlmacenActualId = almacenSeleccionadoId;
             }
 
             poblarSelectMetodosPago();
@@ -629,90 +669,92 @@ const configurarBuscadorProductosPos = function () {
 
         if (e.key === "Enter") {
             e.preventDefault();
+            clearTimeout(debounceTimer);
             const rawVal = $(this).val().trim();
             if (!rawVal) return;
 
             const requiereModal = rawVal.startsWith("*");
-            const query = (requiereModal ? rawVal.substring(1).trim() : rawVal).toLowerCase();
+            const terminoOriginal = requiereModal ? rawVal.substring(1).trim() : rawVal;
+            const query = terminoOriginal.toLowerCase();
             if (!query) return;
 
-            let serialExactoEncontrado = null;
-            let prodConSerialExacto = null;
-            for (const p of posCatalogos.productos) {
-                if (Array.isArray(p.seriales_disponibles)) {
-                    const matchSerial = p.seriales_disponibles.find((s) => (s.numero_serial || "").toLowerCase() === query);
-                    if (matchSerial) {
-                        serialExactoEncontrado = matchSerial;
-                        prodConSerialExacto = p;
-                        break;
+            const seqActual = ++posBusquedaProdSeq;
+            buscarProductosPosServidor(terminoOriginal, 15)
+                .then((coincidencias) => {
+                    if (seqActual !== posBusquedaProdSeq) return;
+
+                    let serialExactoEncontrado = null;
+                    let prodConSerialExacto = null;
+                    for (const p of coincidencias) {
+                        if (Array.isArray(p.seriales_disponibles)) {
+                            const matchSerial = p.seriales_disponibles.find((s) => (s.numero_serial || "").toLowerCase() === query);
+                            if (matchSerial) {
+                                serialExactoEncontrado = matchSerial;
+                                prodConSerialExacto = p;
+                                break;
+                            }
+                        }
                     }
-                }
-            }
 
-            if (prodConSerialExacto && serialExactoEncontrado) {
-                agregarProductoAlCarrito(
-                    prodConSerialExacto,
-                    1,
-                    serialExactoEncontrado.almacen_id || posAlmacenActualId,
-                    0,
-                    serialExactoEncontrado.variante_color || null,
-                    serialExactoEncontrado.id,
-                    serialExactoEncontrado.numero_serial
-                );
-                $(this).val("").focus();
-                $dropdown.hide();
-                return;
-            }
+                    if (prodConSerialExacto && serialExactoEncontrado) {
+                        agregarProductoAlCarrito(
+                            prodConSerialExacto,
+                            1,
+                            serialExactoEncontrado.almacen_id || posAlmacenActualId,
+                            0,
+                            serialExactoEncontrado.variante_color || null,
+                            serialExactoEncontrado.id,
+                            serialExactoEncontrado.numero_serial
+                        );
+                        $input.val("").focus();
+                        $dropdown.hide();
+                        return;
+                    }
 
-            const prodExacto = posCatalogos.productos.find((p) => {
-                const skuMatch = (p.codigo_interno || "").toLowerCase() === query;
-                const placaMatch = p.tipo_item === 'moto' && (p.placa || "").toLowerCase() === query;
-                const motorMatch = p.tipo_item === 'moto' && (p.numero_motor || "").toLowerCase() === query;
-                const nivMatch = p.tipo_item === 'moto' && (p.numero_niv || "").toLowerCase() === query;
-                const barcodeMatch = Array.isArray(p.codigos_barra) && p.codigos_barra.some((cb) => cb.toLowerCase() === query);
-                return skuMatch || placaMatch || motorMatch || nivMatch || barcodeMatch;
-            });
-
-            if (prodExacto) {
-                if (requiereModal) {
-                    abrirModalSeleccionCantidadAlmacen(prodExacto);
-                } else {
-                    solicitarAgregarProductoPos(prodExacto);
-                }
-                $(this).val("").focus();
-                $dropdown.hide();
-                return;
-            }
-
-            const coincidencias = posCatalogos.productos.filter((p) => {
-                const nombreMatch = (p.nombre || "").toLowerCase().includes(query);
-                const skuMatch = (p.codigo_interno || "").toLowerCase().includes(query);
-                const placaMatch = p.tipo_item === 'moto' && (p.placa || "").toLowerCase().includes(query);
-                const motorMatch = p.tipo_item === 'moto' && (p.numero_motor || "").toLowerCase().includes(query);
-                const colorMatch = p.tipo_item === 'moto' && (p.color || "").toLowerCase().includes(query);
-                const barcodeMatch = Array.isArray(p.codigos_barra) && p.codigos_barra.some((cb) => cb.toLowerCase().includes(query));
-                return nombreMatch || skuMatch || placaMatch || motorMatch || colorMatch || barcodeMatch;
-            });
-
-            if (coincidencias.length === 1) {
-                if (requiereModal) {
-                    abrirModalSeleccionCantidadAlmacen(coincidencias[0]);
-                } else {
-                    solicitarAgregarProductoPos(coincidencias[0]);
-                }
-                $(this).val("").focus();
-                $dropdown.hide();
-            } else if (coincidencias.length > 1) {
-                renderizarDropdownProductos(coincidencias, requiereModal);
-            } else {
-                if (window.notificacion) {
-                    window.notificacion.fire({
-                        icon: "warning",
-                        title: "No encontrado",
-                        text: `No existe ningún producto con el código o nombre "${query}".`,
+                    const prodExacto = coincidencias.find((p) => {
+                        const skuMatch = (p.codigo_interno || "").toLowerCase() === query;
+                        const placaMatch = p.tipo_item === 'moto' && (p.placa || "").toLowerCase() === query;
+                        const motorMatch = p.tipo_item === 'moto' && (p.numero_motor || "").toLowerCase() === query;
+                        const nivMatch = p.tipo_item === 'moto' && (p.numero_niv || "").toLowerCase() === query;
+                        const barcodeMatch = Array.isArray(p.codigos_barra) && p.codigos_barra.some((cb) => cb.toLowerCase() === query);
+                        return skuMatch || placaMatch || motorMatch || nivMatch || barcodeMatch;
                     });
-                }
-            }
+
+                    if (prodExacto) {
+                        if (requiereModal) {
+                            abrirModalSeleccionCantidadAlmacen(prodExacto);
+                        } else {
+                            solicitarAgregarProductoPos(prodExacto);
+                        }
+                        $input.val("").focus();
+                        $dropdown.hide();
+                        return;
+                    }
+
+                    if (coincidencias.length === 1) {
+                        if (requiereModal) {
+                            abrirModalSeleccionCantidadAlmacen(coincidencias[0]);
+                        } else {
+                            solicitarAgregarProductoPos(coincidencias[0]);
+                        }
+                        $input.val("").focus();
+                        $dropdown.hide();
+                    } else if (coincidencias.length > 1) {
+                        renderizarDropdownProductos(coincidencias, requiereModal);
+                    } else {
+                        $dropdown.hide();
+                        if (window.notificacion) {
+                            window.notificacion.fire({
+                                icon: "warning",
+                                title: "No encontrado",
+                                text: `No existe ningún producto con el código o nombre "${terminoOriginal}".`,
+                            });
+                        }
+                    }
+                })
+                .catch((err) => {
+                    console.error("Error al buscar producto en POS:", err);
+                });
         }
     });
 
@@ -720,27 +762,25 @@ const configurarBuscadorProductosPos = function () {
         clearTimeout(debounceTimer);
         const rawVal = $(this).val().trim();
         const requiereModal = rawVal.startsWith("*");
-        const query = (requiereModal ? rawVal.substring(1).trim() : rawVal).toLowerCase();
+        const terminoOriginal = requiereModal ? rawVal.substring(1).trim() : rawVal;
         indiceSeleccionadoProd = -1;
 
-        if (query.length < 2) {
+        if (terminoOriginal.length < 2) {
+            posBusquedaProdSeq++;
             $dropdown.hide();
             return;
         }
 
-        debounceTimer = setTimeout(() => {
-            const coincidencias = posCatalogos.productos.filter((p) => {
-                const nombreMatch = (p.nombre || "").toLowerCase().includes(query);
-                const skuMatch = (p.codigo_interno || "").toLowerCase().includes(query);
-                const placaMatch = p.tipo_item === 'moto' && (p.placa || "").toLowerCase().includes(query);
-                const motorMatch = p.tipo_item === 'moto' && (p.numero_motor || "").toLowerCase().includes(query);
-                const colorMatch = p.tipo_item === 'moto' && (p.color || "").toLowerCase().includes(query);
-                const barcodeMatch = Array.isArray(p.codigos_barra) && p.codigos_barra.some((cb) => cb.toLowerCase().includes(query));
-                return nombreMatch || skuMatch || placaMatch || motorMatch || colorMatch || barcodeMatch;
-            });
-
-            renderizarDropdownProductos(coincidencias, requiereModal);
-        }, 150);
+        const seqActual = ++posBusquedaProdSeq;
+        debounceTimer = setTimeout(async () => {
+            try {
+                const coincidencias = await buscarProductosPosServidor(terminoOriginal, 15);
+                if (seqActual !== posBusquedaProdSeq) return;
+                renderizarDropdownProductos(coincidencias, requiereModal);
+            } catch (err) {
+                console.error("Error al filtrar productos en POS:", err);
+            }
+        }, 180);
     });
 
     $(document).on("click", function (e) {
@@ -766,8 +806,10 @@ const renderizarDropdownProductos = function (productos, requiereModal = false) 
         const precioMayorBs = (precioMayorUsd * posTasaDia).toFixed(2);
 
         let stockAlmacenActual = 0;
-        if (Array.isArray(p.stock_almacenes)) {
-            const stk = p.stock_almacenes.find((s) => s.almacen_id === posAlmacenActualId);
+        if (p.tipo_item === 'producto' && p.maneja_seriales && Array.isArray(p.seriales_disponibles)) {
+            stockAlmacenActual = p.seriales_disponibles.filter((s) => Number(s.almacen_id) === Number(posAlmacenActualId)).length;
+        } else if (Array.isArray(p.stock_almacenes)) {
+            const stk = p.stock_almacenes.find((s) => Number(s.almacen_id) === Number(posAlmacenActualId));
             if (stk) stockAlmacenActual = stk.cantidad_actual;
         }
 
@@ -840,7 +882,7 @@ const renderizarDropdownProductos = function (productos, requiereModal = false) 
     $dropdown.find(".prod-item-pos").on("click", function () {
         const id = parseInt($(this).data("id"));
         const tipo = $(this).data("tipo");
-        const prod = posCatalogos.productos.find((p) => parseInt(p.id) === id && p.tipo_item === tipo);
+        const prod = obtenerProductoCachePos(id, tipo);
         if (prod) {
             if (requiereModal) {
                 abrirModalSeleccionCantidadAlmacen(prod);
@@ -1716,7 +1758,7 @@ const cambiarAlmacenItem = function (idx, nuevoAlmacenId) {
     const almId = parseInt(nuevoAlmacenId);
     posCarrito[idx].almacen_id = almId;
 
-    const prodOriginal = (posCatalogos.productos || []).find((p) => p.id === posCarrito[idx].producto_id);
+    const prodOriginal = obtenerProductoCachePos(posCarrito[idx].producto_id, posCarrito[idx].tipo_item || "producto");
     if (prodOriginal && Array.isArray(prodOriginal.stock_almacenes)) {
         const stk = prodOriginal.stock_almacenes.find((s) => parseInt(s.almacen_id) === almId);
         posCarrito[idx].stock_disponible = stk ? stk.cantidad_actual : 0;
@@ -2172,13 +2214,16 @@ const procesarVentaFinal = async function () {
             posVendedorFijoEspera = null;
             posVentaEnEsperaIdActual = null;
             $("#cobroSelectVendedor").prop("disabled", false).val("");
+            posProductosCache.clear();
             posCarrito = [];
             posPagos = [];
             posIndiceRenglonSeleccionado = null;
+            $("#posInputBuscadorProducto").val("");
+            $("#dropdownProductosPos").hide().empty();
             resetearClienteDefecto();
             renderizarCarritoPos();
             recalcularTotalesPos();
-            cargarDatosInicialesPos();
+            await cargarDatosInicialesPos();
             abrirModalInicioCliente();
         }
     } catch (xhr) {
@@ -2398,37 +2443,52 @@ const descartarCuentaEspera = async function (id) {
 
 const abrirModalConsultaProducto = function () {
     $("#inputConsultaProdFiltro").val("");
-    filtrarConsultaProductos();
+    filtrarConsultaProductos(true);
     bootstrap.Modal.getOrCreateInstance(document.getElementById("modalConsultaProducto")).show();
     setTimeout(() => {
         $("#inputConsultaProdFiltro").focus();
     }, 300);
 };
 
-const filtrarConsultaProductos = function () {
-    const query = ($("#inputConsultaProdFiltro").val() || "").trim().toLowerCase();
+const filtrarConsultaProductos = function (inmediato = false) {
+    clearTimeout(posConsultaDebounceTimer);
+    const query = ($("#inputConsultaProdFiltro").val() || "").trim();
+    const $tbody = $("#contenedorFilasConsultaProductos");
+    const seqActual = ++posConsultaProdSeq;
+
+    const ejecutar = async () => {
+        $tbody.html('<tr><td colspan="7" class="text-center text-muted py-4 small"><i class="fas fa-spinner fa-spin me-1"></i> Consultando existencias en tiempo real...</td></tr>');
+        try {
+            const prods = await buscarProductosPosServidor(query, 25);
+            if (seqActual !== posConsultaProdSeq) return;
+            renderizarTablaConsultaProductos(prods);
+        } catch (err) {
+            if (seqActual !== posConsultaProdSeq) return;
+            $tbody.html('<tr><td colspan="7" class="text-center text-danger py-4 small">No se pudo consultar el catálogo en este momento.</td></tr>');
+        }
+    };
+
+    if (inmediato) {
+        ejecutar();
+    } else {
+        posConsultaDebounceTimer = setTimeout(ejecutar, 200);
+    }
+};
+
+const renderizarTablaConsultaProductos = function (prods) {
     const $tbody = $("#contenedorFilasConsultaProductos");
     $tbody.empty();
 
-    const prods = posCatalogos.productos.filter((p) => {
-        if (!query) return true;
-        const nombreMatch = (p.nombre || "").toLowerCase().includes(query);
-        const skuMatch = (p.codigo_interno || "").toLowerCase().includes(query);
-        const placaMatch = p.tipo_item === 'moto' && (p.placa || "").toLowerCase().includes(query);
-        const motorMatch = p.tipo_item === 'moto' && (p.numero_motor || "").toLowerCase().includes(query);
-        const colorMatch = p.tipo_item === 'moto' && (p.color || "").toLowerCase().includes(query);
-        const barcodeMatch = Array.isArray(p.codigos_barra) && p.codigos_barra.some((cb) => cb.toLowerCase().includes(query));
-        return nombreMatch || skuMatch || placaMatch || motorMatch || colorMatch || barcodeMatch;
-    });
-
-    if (prods.length === 0) {
+    if (!Array.isArray(prods) || prods.length === 0) {
         $tbody.append('<tr><td colspan="7" class="text-center text-muted py-4 small">No se encontraron productos coincidentes.</td></tr>');
         return;
     }
 
     prods.slice(0, 25).forEach((p) => {
         let stockTotal = 0;
-        if (Array.isArray(p.stock_almacenes)) {
+        if (p.tipo_item === 'producto' && p.maneja_seriales && Array.isArray(p.seriales_disponibles)) {
+            stockTotal = p.seriales_disponibles.length;
+        } else if (Array.isArray(p.stock_almacenes)) {
             stockTotal = p.stock_almacenes.reduce((acc, s) => acc + parseFloat(s.cantidad_actual || 0), 0);
         }
 
@@ -2498,7 +2558,7 @@ const filtrarConsultaProductos = function () {
 };
 
 const cargarProductoDesdeConsulta = function (id, tipoItem = 'producto') {
-    const prod = posCatalogos.productos.find((p) => parseInt(p.id) === parseInt(id) && p.tipo_item === tipoItem);
+    const prod = obtenerProductoCachePos(id, tipoItem);
     if (prod) {
         const modalEl = document.getElementById("modalConsultaProducto");
         const modalInst = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);

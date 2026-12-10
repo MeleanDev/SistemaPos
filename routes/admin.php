@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('permission:pos.acceso')->controller(PosController::class)->group(function () {
         Route::get('/pos', 'index')->name('pos');
         Route::get('/pos/datos', 'datos');
+        Route::get('/pos/buscar-productos', 'buscarProductos');
         Route::get('/pos/buscar-clientes', 'buscarClientes');
         Route::post('/pos/guardar-cliente-rapido', 'guardarClienteRapido');
         Route::post('/pos/guardar', 'guardar')->middleware('permission:ventas.crear');

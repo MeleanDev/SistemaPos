@@ -471,7 +471,11 @@ $(document).ready(function () {
                     }
 
                     let stockTotal = 0;
-                    if (Array.isArray(data)) {
+                    if (row.maneja_seriales && Array.isArray(row.seriales)) {
+                        stockTotal = row.seriales.filter(
+                            (s) => s.estado === "disponible",
+                        ).length;
+                    } else if (Array.isArray(data)) {
                         stockTotal = data.reduce(
                             (total, item) =>
                                 total + parseFloat(item.cantidad_actual || 0),

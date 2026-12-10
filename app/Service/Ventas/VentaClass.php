@@ -95,179 +95,7 @@ class VentaClass
         $monedaUsd = EmpresaMoneda::where('empresa_id', $empresaId)->where('codigo', 'USD')->first();
         $tasaUsd = $monedaUsd ? (float) $monedaUsd->tasa_cambio : 1.0000;
 
-        // 5. Productos con existencias por almacén y códigos de barra
-        $productos = Producto::with([
-            'stockAlmacenes.almacen',
-            'codigosBarra',
-            'categoria',
-            'seriales' => fn ($q) => $q->where('estado', 'disponible'),
-        ])
-            ->where('empresa_id', $empresaId)
-            ->where('estado', true)
-            ->get()
-            ->map(function ($p) use ($tasaUsd) {
-                $costoUsd = (float) $p->precio_costo_usd;
-                $detalBaseUsd = (float) $p->precio_detal_usd;
-                $mayorBaseUsd = (float) $p->precio_mayorista_usd;
-                $aplicaIva = (bool) $p->aplica_iva;
-                $ivaPorcentaje = (float) ($p->iva_porcentaje ?? 16.00);
-                $factorIva = ($aplicaIva && $ivaPorcentaje > 0) ? (1 + ($ivaPorcentaje / 100)) : 1.00;
-
-                $detalFinalUsd = round($detalBaseUsd * $factorIva, 2);
-                $mayorFinalUsd = round($mayorBaseUsd * $factorIva, 2);
-
-                $serialesDisponibles = $p->seriales->map(function ($s) {
-                    return [
-                        'id' => $s->id,
-                        'numero_serial' => $s->numero_serial,
-                        'variante_color' => $s->variante_color,
-                        'almacen_id' => $s->almacen_id,
-                    ];
-                })->values()->toArray();
-
-                $codigos = $p->codigosBarra->pluck('codigo_barra')->toArray();
-                foreach ($serialesDisponibles as $sd) {
-                    if (! empty($sd['numero_serial']) && ! in_array($sd['numero_serial'], $codigos, true)) {
-                        $codigos[] = $sd['numero_serial'];
-                    }
-                }
-
-                return [
-                    'id' => $p->id,
-                    'tipo_item' => 'producto',
-                    'codigo_interno' => $p->codigo_interno,
-                    'nombre' => $p->nombre,
-                    'unidad_medida' => $p->unidad_medida,
-                    'categoria_nombre' => $p->categoria?->nombre ?? 'General',
-                    'precio_costo_usd' => $costoUsd,
-                    'precio_costo_bs' => round($costoUsd * $tasaUsd, 2),
-                    'precio_detal_usd' => $detalFinalUsd,
-                    'precio_detal_bs' => round($detalFinalUsd * $tasaUsd, 2),
-                    'precio_mayorista_usd' => $mayorFinalUsd,
-                    'precio_mayorista_bs' => round($mayorFinalUsd * $tasaUsd, 2),
-                    'aplica_iva' => $aplicaIva,
-                    'iva_porcentaje' => $ivaPorcentaje,
-                    'aplica_igtf' => (bool) $p->aplica_igtf,
-                    'igtf_porcentaje' => (float) ($p->igtf_porcentaje ?? 3.00),
-                    'maneja_variantes' => (bool) $p->maneja_variantes,
-                    'atributos_variantes' => $p->atributos_variantes ?? [],
-                    'maneja_seriales' => (bool) $p->maneja_seriales,
-                    'seriales_disponibles' => $serialesDisponibles,
-                    'codigos_barra' => array_values(array_filter($codigos)),
-                    'stock_almacenes' => $p->stockAlmacenes->map(function ($stk) {
-                        return [
-                            'almacen_id' => $stk->almacen_id,
-                            'almacen_nombre' => $stk->almacen?->nombre,
-                            'cantidad_actual' => (float) $stk->cantidad_actual,
-                        ];
-                    }),
-                ];
-            });
-
-        // 6. Servicios activos
-        $servicios = Servicio::where('empresa_id', $empresaId)
-            ->where('estado', true)
-            ->get()
-            ->map(function ($s) use ($tasaUsd) {
-                $precioBaseUsd = (float) $s->precio_venta_usd;
-                $aplicaIva = (bool) $s->aplica_iva;
-                $ivaPorcentaje = (float) ($s->iva_porcentaje ?? 16.00);
-                $factorIva = ($aplicaIva && $ivaPorcentaje > 0) ? (1 + ($ivaPorcentaje / 100)) : 1.00;
-
-                $precioFinalUsd = round($precioBaseUsd * $factorIva, 2);
-
-                return [
-                    'id' => $s->id,
-                    'tipo_item' => 'servicio',
-                    'codigo_interno' => (string) ($s->codigo ?: $s->id),
-                    'nombre' => $s->nombre,
-                    'unidad_medida' => 'SRV',
-                    'categoria_nombre' => $s->categoria?->nombre ?? 'Servicio',
-                    'precio_costo_usd' => (float) $s->precio_costo_usd,
-                    'precio_costo_bs' => (float) $s->precio_costo_bs,
-                    'precio_detal_usd' => $precioFinalUsd,
-                    'precio_detal_bs' => round($precioFinalUsd * $tasaUsd, 2),
-                    'precio_mayorista_usd' => $precioFinalUsd,
-                    'precio_mayorista_bs' => round($precioFinalUsd * $tasaUsd, 2),
-                    'aplica_iva' => $aplicaIva,
-                    'iva_porcentaje' => $ivaPorcentaje,
-                    'aplica_igtf' => (bool) $s->aplica_igtf,
-                    'igtf_porcentaje' => (float) ($s->igtf_porcentaje ?? 3.00),
-                    'codigos_barra' => array_values(array_filter([(string) $s->codigo, (string) $s->id])),
-                    'stock_almacenes' => [],
-                ];
-            });
-
-        // 7. Motos disponibles
-        $motos = Moto::with('almacen')
-            ->where('empresa_id', $empresaId)
-            ->where('estado', 'disponible')
-            ->get()
-            ->map(function ($m) use ($tasaUsd) {
-                $costoUsd = (float) $m->precio_costo_usd;
-                $detalBaseUsd = (float) $m->precio_detal_usd;
-                $mayorBaseUsd = (float) $m->precio_mayorista_usd;
-                $factorIva = 1.16;
-
-                $detalConIvaUsd = (float) ($m->precio_detal_con_iva_usd > 0 ? $m->precio_detal_con_iva_usd : round($detalBaseUsd * $factorIva, 2));
-                $mayorConIvaUsd = (float) ($m->precio_mayorista_con_iva_usd > 0 ? $m->precio_mayorista_con_iva_usd : round($mayorBaseUsd * $factorIva, 2));
-
-                $referencia = trim($m->referencia ?? '');
-                $placa = trim($m->placa ?? '');
-                $placaTexto = $placa !== '' ? " - Placa: {$placa}" : '';
-                $codigos = array_values(array_filter([
-                    $referencia,
-                    $m->numero_niv,
-                    $m->numero_chasis,
-                    $m->numero_motor,
-                    $m->certificado_origen,
-                    $placa,
-                ]));
-
-                $colorTexto = ! empty($m->color) ? " - Color: {$m->color}" : '';
-                $motorTexto = ! empty($m->numero_motor) ? " - Motor: {$m->numero_motor}" : '';
-
-                return [
-                    'id' => $m->id,
-                    'tipo_item' => 'moto',
-                    'codigo_interno' => $referencia ?: $m->numero_niv,
-                    'referencia' => $referencia,
-                    'nombre' => "{$m->marca} {$m->modelo} ({$m->anio})".($referencia ? " [Ref: #{$referencia}]" : '')." - NIV: {$m->numero_niv}{$colorTexto}{$motorTexto}",
-                    'marca' => $m->marca,
-                    'modelo' => $m->modelo,
-                    'anio' => $m->anio,
-                    'color' => $m->color,
-                    'cilindrada' => $m->cilindrada,
-                    'numero_niv' => $m->numero_niv,
-                    'numero_chasis' => $m->numero_chasis,
-                    'numero_motor' => $m->numero_motor,
-                    'certificado_origen' => $m->certificado_origen,
-                    'placa' => $placa ?: null,
-                    'unidad_medida' => 'UND',
-                    'categoria_nombre' => 'Motos & Vehículos',
-                    'precio_costo_usd' => $costoUsd,
-                    'precio_costo_bs' => round($costoUsd * $tasaUsd, 2),
-                    'precio_detal_usd' => $detalConIvaUsd,
-                    'precio_detal_bs' => round($detalConIvaUsd * $tasaUsd, 2),
-                    'precio_mayorista_usd' => $mayorConIvaUsd,
-                    'precio_mayorista_bs' => round($mayorConIvaUsd * $tasaUsd, 2),
-                    'aplica_iva' => true,
-                    'iva_porcentaje' => 16.00,
-                    'aplica_igtf' => true,
-                    'igtf_porcentaje' => 3.00,
-                    'codigos_barra' => $codigos,
-                    'almacen_id' => $m->almacen_id,
-                    'stock_almacenes' => [
-                        [
-                            'almacen_id' => $m->almacen_id,
-                            'almacen_nombre' => $m->almacen?->nombre ?? 'Almacén',
-                            'cantidad_actual' => 1,
-                        ],
-                    ],
-                ];
-            });
-
-        // 6. Roles, Control de Acceso de Usuario y Vendedores activos
+        // 5. Roles, Control de Acceso de Usuario y Vendedores activos
         $user = Auth::user();
         $empresa = Empresa::findOrFail($empresaId);
         $manejaVendedores = (bool) ($empresa->maneja_vendedores ?? false);
@@ -332,7 +160,297 @@ class VentaClass
             'cajas_disponibles' => $cajasDisponibles,
             'tasa_usd' => $tasaUsd,
             'proximo_codigo' => $this->generarCodigo($empresaId, false),
-            'productos' => $productos->concat($servicios)->concat($motos)->values(),
+            'productos' => [],
+        ];
+    }
+
+    /**
+     * Buscar productos, servicios y motos en tiempo real desde la base de datos para el POS
+     */
+    public function buscarCatalogoPos(string $termino = '', ?int $empresaId = null, int $limite = 25): array
+    {
+        $empresaId = $this->empresaId($empresaId);
+        $termino = trim($termino);
+        $limite = max(1, min(50, $limite));
+
+        $monedaUsd = EmpresaMoneda::where('empresa_id', $empresaId)->where('codigo', 'USD')->first();
+        $tasaUsd = $monedaUsd ? (float) $monedaUsd->tasa_cambio : 1.0000;
+
+        $resultados = collect();
+
+        $productosQuery = Producto::with([
+            'stockAlmacenes.almacen:id,nombre',
+            'codigosBarra:id,producto_id,codigo_barra',
+            'categoria:id,nombre',
+            'seriales' => fn ($q) => $q->where('estado', 'disponible')->select(['id', 'producto_id', 'almacen_id', 'numero_serial', 'variante_color']),
+        ])
+            ->where('empresa_id', $empresaId)
+            ->where('estado', true);
+
+        if ($termino !== '') {
+            $like = "%{$termino}%";
+
+            $productosExactosIds = Producto::where('empresa_id', $empresaId)
+                ->where('estado', true)
+                ->where(function ($q) use ($termino, $empresaId) {
+                    $q->where('codigo_interno', $termino)
+                        ->orWhereHas('codigosBarra', fn ($qb) => $qb->where('empresa_id', $empresaId)->where('codigo_barra', $termino))
+                        ->orWhereHas('seriales', fn ($qs) => $qs->where('empresa_id', $empresaId)->where('estado', 'disponible')->where('numero_serial', $termino));
+                })
+                ->limit($limite)
+                ->pluck('id');
+
+            if ($productosExactosIds->isNotEmpty()) {
+                $productosExactos = (clone $productosQuery)
+                    ->whereIn('id', $productosExactosIds)
+                    ->get()
+                    ->map(fn (Producto $p) => $this->formatearProductoPos($p, $tasaUsd));
+
+                $resultados = $resultados->concat($productosExactos);
+            }
+
+            $restanteProductos = $limite - $resultados->count();
+            if ($restanteProductos > 0) {
+                $productosParciales = (clone $productosQuery)
+                    ->when($productosExactosIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $productosExactosIds))
+                    ->where(function ($q) use ($like, $empresaId) {
+                        $q->where('nombre', 'like', $like)
+                            ->orWhere('codigo_interno', 'like', $like)
+                            ->orWhereHas('codigosBarra', fn ($qb) => $qb->where('empresa_id', $empresaId)->where('codigo_barra', 'like', $like))
+                            ->orWhereHas('seriales', fn ($qs) => $qs->where('empresa_id', $empresaId)->where('estado', 'disponible')->where('numero_serial', 'like', $like));
+                    })
+                    ->orderBy('nombre', 'asc')
+                    ->limit($restanteProductos)
+                    ->get()
+                    ->map(fn (Producto $p) => $this->formatearProductoPos($p, $tasaUsd));
+
+                $resultados = $resultados->concat($productosParciales);
+            }
+        } else {
+            $productosIniciales = $productosQuery
+                ->orderBy('id', 'desc')
+                ->limit($limite)
+                ->get()
+                ->map(fn (Producto $p) => $this->formatearProductoPos($p, $tasaUsd));
+
+            $resultados = $resultados->concat($productosIniciales);
+        }
+
+        $restanteMotos = $limite - $resultados->count();
+        if ($restanteMotos > 0) {
+            $motosQuery = Moto::with('almacen:id,nombre')
+                ->where('empresa_id', $empresaId)
+                ->where('estado', 'disponible');
+
+            if ($termino !== '') {
+                $like = "%{$termino}%";
+                $motosQuery->where(function ($q) use ($like) {
+                    $q->where('marca', 'like', $like)
+                        ->orWhere('modelo', 'like', $like)
+                        ->orWhere('referencia', 'like', $like)
+                        ->orWhere('numero_niv', 'like', $like)
+                        ->orWhere('numero_chasis', 'like', $like)
+                        ->orWhere('numero_motor', 'like', $like)
+                        ->orWhere('placa', 'like', $like)
+                        ->orWhere('color', 'like', $like);
+                });
+            }
+
+            $motos = $motosQuery
+                ->orderBy('id', 'desc')
+                ->limit($restanteMotos)
+                ->get()
+                ->map(fn (Moto $m) => $this->formatearMotoPos($m, $tasaUsd));
+
+            $resultados = $resultados->concat($motos);
+        }
+
+        $restanteServicios = $limite - $resultados->count();
+        if ($restanteServicios > 0) {
+            $serviciosQuery = Servicio::with('categoria:id,nombre')
+                ->where('empresa_id', $empresaId)
+                ->where('estado', true);
+
+            if ($termino !== '') {
+                $like = "%{$termino}%";
+                $serviciosQuery->where(function ($q) use ($like) {
+                    $q->where('nombre', 'like', $like)
+                        ->orWhere('codigo', 'like', $like);
+                });
+            }
+
+            $servicios = $serviciosQuery
+                ->orderBy('nombre', 'asc')
+                ->limit($restanteServicios)
+                ->get()
+                ->map(fn (Servicio $s) => $this->formatearServicioPos($s, $tasaUsd));
+
+            $resultados = $resultados->concat($servicios);
+        }
+
+        return $resultados->values()->all();
+    }
+
+    /**
+     * Formatear modelo Producto al contrato JSON del POS
+     */
+    private function formatearProductoPos(Producto $p, float $tasaUsd): array
+    {
+        $costoUsd = (float) $p->precio_costo_usd;
+        $detalBaseUsd = (float) $p->precio_detal_usd;
+        $mayorBaseUsd = (float) $p->precio_mayorista_usd;
+        $aplicaIva = (bool) $p->aplica_iva;
+        $ivaPorcentaje = (float) ($p->iva_porcentaje ?? 16.00);
+        $factorIva = ($aplicaIva && $ivaPorcentaje > 0) ? (1 + ($ivaPorcentaje / 100)) : 1.00;
+
+        $detalFinalUsd = round($detalBaseUsd * $factorIva, 2);
+        $mayorFinalUsd = round($mayorBaseUsd * $factorIva, 2);
+
+        $serialesDisponibles = $p->seriales->map(function ($s) {
+            return [
+                'id' => $s->id,
+                'numero_serial' => $s->numero_serial,
+                'variante_color' => $s->variante_color,
+                'almacen_id' => $s->almacen_id,
+            ];
+        })->values()->toArray();
+
+        $codigos = $p->codigosBarra->pluck('codigo_barra')->toArray();
+        foreach ($serialesDisponibles as $sd) {
+            if (! empty($sd['numero_serial']) && ! in_array($sd['numero_serial'], $codigos, true)) {
+                $codigos[] = $sd['numero_serial'];
+            }
+        }
+
+        return [
+            'id' => $p->id,
+            'tipo_item' => 'producto',
+            'codigo_interno' => $p->codigo_interno,
+            'nombre' => $p->nombre,
+            'unidad_medida' => $p->unidad_medida,
+            'categoria_nombre' => $p->categoria?->nombre ?? 'General',
+            'precio_costo_usd' => $costoUsd,
+            'precio_costo_bs' => round($costoUsd * $tasaUsd, 2),
+            'precio_detal_usd' => $detalFinalUsd,
+            'precio_detal_bs' => round($detalFinalUsd * $tasaUsd, 2),
+            'precio_mayorista_usd' => $mayorFinalUsd,
+            'precio_mayorista_bs' => round($mayorFinalUsd * $tasaUsd, 2),
+            'aplica_iva' => $aplicaIva,
+            'iva_porcentaje' => $ivaPorcentaje,
+            'aplica_igtf' => (bool) $p->aplica_igtf,
+            'igtf_porcentaje' => (float) ($p->igtf_porcentaje ?? 3.00),
+            'maneja_variantes' => (bool) $p->maneja_variantes,
+            'atributos_variantes' => $p->atributos_variantes ?? [],
+            'maneja_seriales' => (bool) $p->maneja_seriales,
+            'seriales_disponibles' => $serialesDisponibles,
+            'codigos_barra' => array_values(array_filter($codigos)),
+            'stock_almacenes' => $p->stockAlmacenes->map(function ($stk) {
+                return [
+                    'almacen_id' => $stk->almacen_id,
+                    'almacen_nombre' => $stk->almacen?->nombre,
+                    'cantidad_actual' => (float) $stk->cantidad_actual,
+                ];
+            })->values()->all(),
+        ];
+    }
+
+    /**
+     * Formatear modelo Servicio al contrato JSON del POS
+     */
+    private function formatearServicioPos(Servicio $s, float $tasaUsd): array
+    {
+        $precioBaseUsd = (float) $s->precio_venta_usd;
+        $aplicaIva = (bool) $s->aplica_iva;
+        $ivaPorcentaje = (float) ($s->iva_porcentaje ?? 16.00);
+        $factorIva = ($aplicaIva && $ivaPorcentaje > 0) ? (1 + ($ivaPorcentaje / 100)) : 1.00;
+        $precioFinalUsd = round($precioBaseUsd * $factorIva, 2);
+
+        return [
+            'id' => $s->id,
+            'tipo_item' => 'servicio',
+            'codigo_interno' => (string) ($s->codigo ?: $s->id),
+            'nombre' => $s->nombre,
+            'unidad_medida' => 'SRV',
+            'categoria_nombre' => $s->categoria?->nombre ?? 'Servicio',
+            'precio_costo_usd' => (float) $s->precio_costo_usd,
+            'precio_costo_bs' => (float) $s->precio_costo_bs,
+            'precio_detal_usd' => $precioFinalUsd,
+            'precio_detal_bs' => round($precioFinalUsd * $tasaUsd, 2),
+            'precio_mayorista_usd' => $precioFinalUsd,
+            'precio_mayorista_bs' => round($precioFinalUsd * $tasaUsd, 2),
+            'aplica_iva' => $aplicaIva,
+            'iva_porcentaje' => $ivaPorcentaje,
+            'aplica_igtf' => (bool) $s->aplica_igtf,
+            'igtf_porcentaje' => (float) ($s->igtf_porcentaje ?? 3.00),
+            'codigos_barra' => array_values(array_filter([(string) $s->codigo, (string) $s->id])),
+            'stock_almacenes' => [],
+        ];
+    }
+
+    /**
+     * Formatear modelo Moto al contrato JSON del POS
+     */
+    private function formatearMotoPos(Moto $m, float $tasaUsd): array
+    {
+        $costoUsd = (float) $m->precio_costo_usd;
+        $detalBaseUsd = (float) $m->precio_detal_usd;
+        $mayorBaseUsd = (float) $m->precio_mayorista_usd;
+        $factorIva = 1.16;
+
+        $detalConIvaUsd = (float) ($m->precio_detal_con_iva_usd > 0 ? $m->precio_detal_con_iva_usd : round($detalBaseUsd * $factorIva, 2));
+        $mayorConIvaUsd = (float) ($m->precio_mayorista_con_iva_usd > 0 ? $m->precio_mayorista_con_iva_usd : round($mayorBaseUsd * $factorIva, 2));
+
+        $referencia = trim($m->referencia ?? '');
+        $placa = trim($m->placa ?? '');
+        $codigos = array_values(array_filter([
+            $referencia,
+            $m->numero_niv,
+            $m->numero_chasis,
+            $m->numero_motor,
+            $m->certificado_origen,
+            $placa,
+        ]));
+
+        $colorTexto = ! empty($m->color) ? " - Color: {$m->color}" : '';
+        $motorTexto = ! empty($m->numero_motor) ? " - Motor: {$m->numero_motor}" : '';
+
+        return [
+            'id' => $m->id,
+            'tipo_item' => 'moto',
+            'codigo_interno' => $referencia ?: $m->numero_niv,
+            'referencia' => $referencia,
+            'nombre' => "{$m->marca} {$m->modelo} ({$m->anio})".($referencia ? " [Ref: #{$referencia}]" : '')." - NIV: {$m->numero_niv}{$colorTexto}{$motorTexto}",
+            'marca' => $m->marca,
+            'modelo' => $m->modelo,
+            'anio' => $m->anio,
+            'color' => $m->color,
+            'cilindrada' => $m->cilindrada,
+            'numero_niv' => $m->numero_niv,
+            'numero_chasis' => $m->numero_chasis,
+            'numero_motor' => $m->numero_motor,
+            'certificado_origen' => $m->certificado_origen,
+            'placa' => $placa ?: null,
+            'unidad_medida' => 'UND',
+            'categoria_nombre' => 'Motos & Vehículos',
+            'precio_costo_usd' => $costoUsd,
+            'precio_costo_bs' => round($costoUsd * $tasaUsd, 2),
+            'precio_detal_usd' => $detalConIvaUsd,
+            'precio_detal_bs' => round($detalConIvaUsd * $tasaUsd, 2),
+            'precio_mayorista_usd' => $mayorConIvaUsd,
+            'precio_mayorista_bs' => round($mayorConIvaUsd * $tasaUsd, 2),
+            'aplica_iva' => true,
+            'iva_porcentaje' => 16.00,
+            'aplica_igtf' => true,
+            'igtf_porcentaje' => 3.00,
+            'codigos_barra' => $codigos,
+            'almacen_id' => $m->almacen_id,
+            'stock_almacenes' => [
+                [
+                    'almacen_id' => $m->almacen_id,
+                    'almacen_nombre' => $m->almacen?->nombre ?? 'Almacén',
+                    'cantidad_actual' => 1,
+                ],
+            ],
         ];
     }
 

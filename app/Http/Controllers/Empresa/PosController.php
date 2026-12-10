@@ -46,6 +46,18 @@ class PosController extends Controller
         }
     }
 
+    public function buscarProductos(Request $request): JsonResponse
+    {
+        $termino = trim((string) $request->input('termino', ''));
+        $limite = max(1, min(50, (int) $request->input('limite', 25)));
+        $items = $this->ventaService->buscarCatalogoPos($termino, $this->obtenerEmpresaId(), $limite);
+
+        return response()->json([
+            'success' => true,
+            'data' => $items,
+        ]);
+    }
+
     public function buscarClientes(Request $request): JsonResponse
     {
         $termino = (string) $request->input('termino', '');
