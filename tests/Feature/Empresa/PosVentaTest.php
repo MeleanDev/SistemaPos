@@ -1872,4 +1872,20 @@ test('empresa 3 resuelve y renderiza plantilla exclusiva de factura en html y pd
         ->output();
     expect(strlen($pdfBytes))->toBeGreaterThan(1000)
         ->and(str_starts_with($pdfBytes, '%PDF-'))->toBeTrue();
+
+    $vistaGarantia = $servicio->resolverVistaGarantia(3);
+    expect($vistaGarantia)->toBe('Sistema.impresiones.empresas.empresa_3.garantia');
+
+    $htmlGarantia = view($vistaGarantia, $servicio->datosParaGarantia($venta, null, false))->render();
+    expect($htmlGarantia)
+        ->toContain('VEN-00048')
+        ->toContain('G0Q8X4K2L9')
+        ->toContain('30 DÍAS CONTINUOS')
+        ->toContain('data:image/jpeg;base64,');
+
+    $pdfGarantiaBytes = Pdf::loadView($vistaGarantia, $servicio->datosParaGarantia($venta, null, true))
+        ->setPaper('letter', 'portrait')
+        ->output();
+    expect(strlen($pdfGarantiaBytes))->toBeGreaterThan(1000)
+        ->and(str_starts_with($pdfGarantiaBytes, '%PDF-'))->toBeTrue();
 });
