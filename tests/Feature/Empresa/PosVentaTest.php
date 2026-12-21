@@ -18,7 +18,10 @@ use App\Models\Servicio;
 use App\Models\User;
 use App\Models\Venta;
 use App\Models\VentaDetalle;
+use App\Models\VentaPago;
+use App\Service\Empresa\DocumentoImpresionClass;
 use App\Service\Ventas\VentaClass;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -1780,4 +1783,93 @@ test('pos cuadra pago mixto usd y bs al centavo y rechaza contado incompleto sin
     expect((float) $venta->monto_pagado_bs)->toBe(500.00);
     expect((float) $venta->saldo_pendiente_usd)->toBe(0.00);
     expect((float) $venta->vuelto_usd)->toBe(0.00);
+});
+
+test('empresa 3 resuelve y renderiza plantilla exclusiva de factura en html y pdf dompdf', function () {
+    $servicio = app(DocumentoImpresionClass::class);
+
+    $vista = $servicio->resolverVistaFactura(3);
+    expect($vista)->toBe('Sistema.impresiones.empresas.empresa_3.factura');
+
+    $empresa = new Empresa([
+        'nombre' => "goouch's",
+        'razon_social' => 'Fragrance & Electronics',
+        'rif' => 'J-50123456-7',
+        'direccion' => 'C.C. Metrópolis, PB Local 14',
+        'telefono' => '+58 412-555-0190',
+        'correo' => 'ventas@goouchs.com',
+    ]);
+    $empresa->id = 3;
+
+    $cliente = new Cliente([
+        'nombre' => 'Carlos',
+        'apellido' => 'Mendoza',
+        'cedula' => 'V-24589120',
+        'telefono' => '0414-782-3310',
+        'direccion' => 'Valencia',
+    ]);
+
+    $detalle = new VentaDetalle([
+        'nombre_item' => 'Apple AirPods Pro (2da Gen)',
+        'serial_identificador' => 'G0Q8X4K2L9',
+        'cantidad' => 1,
+        'precio_unitario_usd' => 240.00,
+        'descuento_usd' => 0.00,
+        'aplica_iva' => true,
+        'iva_porcentaje' => 16.00,
+        'iva_monto_usd' => 33.10,
+        'subtotal_usd' => 206.90,
+    ]);
+
+    $pago = new VentaPago([
+        'moneda' => 'VES',
+        'monto_origen' => 12552.00,
+        'monto_usd' => 240.00,
+        'monto_bs' => 12552.00,
+        'referencia' => '849201',
+    ]);
+    $pago->setRelation('metodoPago', new MetodoPago(['nombre' => 'Pago Móvil']));
+
+    $venta = new Venta([
+        'empresa_id' => 3,
+        'codigo' => 'VEN-00048',
+        'numero_control' => '00-000048',
+        'fecha_emision' => '2026-12-21',
+        'hora_emision' => '13:35:00',
+        'condicion_pago' => 'contado',
+        'tasa_cambio' => 52.3000,
+        'monto_bruto_usd' => 240.00,
+        'descuento_usd' => 0.00,
+        'subtotal_neto_usd' => 206.90,
+        'iva_monto_usd' => 33.10,
+        'total_usd' => 240.00,
+        'total_bs' => 12552.00,
+        'monto_pagado_usd' => 240.00,
+        'monto_pagado_bs' => 12552.00,
+        'vuelto_usd' => 0.00,
+        'vuelto_bs' => 0.00,
+        'saldo_pendiente_usd' => 0.00,
+        'saldo_pendiente_bs' => 0.00,
+        'estado' => 'completada',
+    ]);
+    $venta->id = 999;
+    $venta->setRelation('empresa', $empresa);
+    $venta->setRelation('cliente', $cliente);
+    $venta->setRelation('detalles', collect([$detalle]));
+    $venta->setRelation('pagos', collect([$pago]));
+
+    $datosHtml = $servicio->datosParaFactura($venta, null, false);
+    $html = view($vista, $datosHtml)->render();
+    expect($html)
+        ->toContain('VEN-00048')
+        ->toContain('G0Q8X4K2L9')
+        ->toContain('12.552,00')
+        ->toContain('data:image/jpeg;base64,');
+
+    $datosPdf = $servicio->datosParaFactura($venta, null, true);
+    $pdfBytes = Pdf::loadView($vista, $datosPdf)
+        ->setPaper('letter', 'portrait')
+        ->output();
+    expect(strlen($pdfBytes))->toBeGreaterThan(1000)
+        ->and(str_starts_with($pdfBytes, '%PDF-'))->toBeTrue();
 });
