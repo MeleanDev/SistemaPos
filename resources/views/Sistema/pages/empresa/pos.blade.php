@@ -1137,13 +1137,13 @@
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
                             <span class="text-white-50 small font-monospace">TOTAL FACTURA A PAGAR:</span>
-                            <h2 class="fw-bold mb-0 text-warning font-monospace" id="cobroModalTotalUsd">$ 0.00</h2>
+                            <h2 class="fw-bold mb-0 text-warning font-monospace" id="cobroModalTotalUsd">$ 0,00</h2>
                         </div>
                         <div class="text-end">
                             <span class="badge rounded-pill px-3 py-1.5 font-monospace fw-bold shadow-xs" style="background-color: rgba(255, 255, 255, 0.15); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.25); font-size: 1.05rem;" id="cobroModalTotalBs">
-                                Bs. 0.00
+                                Bs. 0,00
                             </span>
-                            <small class="text-white-50 d-block mt-1 font-monospace" style="font-size: 0.72rem;">Tasa: <span id="cobroModalTasa">1.0000</span> Bs.</small>
+                            <small class="text-white-50 d-block mt-1 font-monospace" style="font-size: 0.72rem;">Tasa: <span id="cobroModalTasa">1,00</span> Bs.</small>
                         </div>
                     </div>
                 </div>
@@ -1195,16 +1195,24 @@
                             </select>
                         </div>
 
-                        <div class="col-12 col-sm-6 col-md-4">
+                        <div class="col-5 col-sm-4 col-md-2">
+                            <label class="form-label-executive mb-1">Moneda</label>
+                            <select id="cobroSelectMoneda" class="form-select form-select-executive font-monospace fw-bold" onchange="cambiarMonedaPagoManual()">
+                                <option value="USD">USD ($)</option>
+                                <option value="VES">Bs. (VES)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-7 col-sm-8 col-md-3">
                             <label class="form-label-executive mb-1">Monto a Entregar</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white fw-bold text-primary font-monospace" id="cobroSimboloMonedaPago">$</span>
-                                <input type="number" step="any" min="0.01" id="cobroInputMonto" class="form-control form-control-executive font-monospace fw-bold text-end" placeholder="0.00">
+                                <input type="text" inputmode="numeric" autocomplete="off" id="cobroInputMonto" class="form-control form-control-executive font-monospace fw-bold text-end input-moneda-bancario" value="0,00" placeholder="0,00">
                             </div>
                         </div>
 
-                        <div class="col-9 col-sm-4 col-md-3">
-                            <label class="form-label-executive mb-1">Referencia <small class="text-muted">(Opcional)</small></label>
+                        <div class="col-9 col-sm-10 col-md-2">
+                            <label class="form-label-executive mb-1">Referencia <small class="text-muted">(Opc.)</small></label>
                             <input type="text" id="cobroInputReferencia" class="form-control form-control-executive font-monospace" placeholder="Ej. 1234">
                         </div>
 
@@ -1229,14 +1237,15 @@
                                     <th>Método</th>
                                     <th>Moneda</th>
                                     <th class="text-end">Monto Original</th>
-                                    <th class="text-end">Equivalente USD</th>
+                                    <th class="text-end">Equiv. USD</th>
+                                    <th class="text-end">Equiv. Bs.</th>
                                     <th>Referencia</th>
                                     <th class="text-center" style="width: 40px;"></th>
                                 </tr>
                             </thead>
                             <tbody id="contenedorFilasCobroPagos">
                                 <tr>
-                                    <td colspan="6" class="text-center text-muted py-3 small">No has ingresado ningún pago aún.</td>
+                                    <td colspan="7" class="text-center text-muted py-3 small">No has ingresado ningún pago aún.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1246,23 +1255,23 @@
                 <!-- BALANCES: TOTAL PAGADO, FALTANTE Y VUELTO -->
                 <div class="row g-2 font-monospace">
                     <div class="col-12 col-sm-4">
-                        <div class="p-2.5 rounded-3 bg-white border d-flex justify-content-between align-items-center shadow-xs">
+                        <div class="p-2.5 rounded-3 bg-white border d-flex flex-column shadow-xs">
                             <span class="text-muted small">Total Pagado:</span>
-                            <strong class="text-dark" id="cobroBalancePagadoUsd">$ 0.00</strong>
+                            <strong class="text-dark" id="cobroBalancePagadoUsd">$ 0,00 (Bs. 0,00)</strong>
                         </div>
                     </div>
 
                     <div class="col-12 col-sm-4">
-                        <div class="p-2.5 rounded-3 bg-white border d-flex justify-content-between align-items-center shadow-xs">
+                        <div class="p-2.5 rounded-3 bg-white border d-flex flex-column shadow-xs">
                             <span class="text-muted small" id="cobroLabelFaltante">Resta por Pagar:</span>
-                            <strong class="text-danger" id="cobroBalanceFaltanteUsd">$ 0.00</strong>
+                            <strong class="text-danger" id="cobroBalanceFaltanteUsd">$ 0,00 (Bs. 0,00)</strong>
                         </div>
                     </div>
 
                     <div class="col-12 col-sm-4">
-                        <div class="p-2.5 rounded-3 bg-white border d-flex justify-content-between align-items-center shadow-xs">
+                        <div class="p-2.5 rounded-3 bg-white border d-flex flex-column shadow-xs">
                             <span class="text-muted small">Cambio / Vuelto:</span>
-                            <strong class="text-success" id="cobroBalanceVueltoUsd">$ 0.00</strong>
+                            <strong class="text-success" id="cobroBalanceVueltoUsd">$ 0,00 (Bs. 0,00)</strong>
                         </div>
                     </div>
                 </div>
@@ -1630,7 +1639,7 @@
                                     <div class="col-6">
                                         <div class="input-group input-group-lg">
                                             <span class="input-group-text bg-white text-muted font-monospace border">$</span>
-                                            <input type="number" step="any" min="0" id="modalDetalleInputDescuentoMonto" class="form-control form-control-executive font-monospace text-center fw-bold" value="0" placeholder="0.00" oninput="sincronizarDescuentoModalDetalle('monto')">
+                                            <input type="text" inputmode="numeric" autocomplete="off" id="modalDetalleInputDescuentoMonto" class="form-control form-control-executive font-monospace text-end fw-bold input-moneda-bancario" value="0,00" placeholder="0,00">
                                         </div>
                                         <small class="text-muted font-monospace mt-1 d-block text-center">Monto ($)</small>
                                     </div>

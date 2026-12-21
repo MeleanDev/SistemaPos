@@ -239,3 +239,218 @@ window.formatearFechaParaInput = function (fechaStr) {
 
     return "";
 };
+
+/**
+ * Formatea un número al estándar visual venezolano (es-VE: punto para miles, coma para decimales).
+ * Ejemplo: 40000 -> "40.000,00".
+ *
+ * @param {number|string|null} monto
+ * @param {number} [decimales=2]
+ * @returns {string}
+ */
+window.formatearMonto = function (monto, decimales = 2) {
+    const num = typeof monto === "number" ? monto : window.parsearMontoFormateado(monto);
+    const seguro = Number.isFinite(num) ? num : 0;
+    return seguro.toLocaleString("es-VE", {
+        minimumFractionDigits: decimales,
+        maximumFractionDigits: decimales,
+    });
+};
+
+/**
+ * Convierte un texto monetario formateado (es-VE o en-US, con o sin símbolo) a número flotante limpio.
+ * Ejemplos: "40.000,50" -> 40000.5, "40000.50" -> 40000.5, "Bs. 1.250,00" -> 1250.
+ *
+ * @param {number|string|null} valor
+ * @returns {number}
+ */
+window.parsearMontoFormateado = function (valor) {
+    if (typeof valor === "number") {
+        return Number.isFinite(valor) ? valor : 0;
+    }
+    if (valor === null || valor === undefined) {
+        return 0;
+    }
+
+    let str = String(valor).trim();
+    if (!str) {
+        return 0;
+    }
+
+    str = str.replace(/[^\d.,-]/g, "");
+    if (!str) {
+        return 0;
+    }
+
+    const tieneComa = str.includes(",");
+    const tienePunto = str.includes(".");
+
+    if (tieneComa && tienePunto) {
+        if (str.lastIndexOf(",") > str.lastIndexOf(".")) {
+            str = str.replace(/\./g, "").replace(",", ".");
+        } else {
+            str = str.replace(/,/g, "");
+        }
+    } else if (tieneComa) {
+        str = str.replace(",", ".");
+    } else if (tienePunto) {
+        const partes = str.split(".");
+        if (partes.length > 2 || (partes.length === 2 && partes[1].length === 3 && partes[0].length >= 1)) {
+            str = str.replace(/\./g, "");
+        }
+    }
+
+    const parsed = parseFloat(str);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+
+/**
+ * Establece un valor numérico en un input monetario estilo banco, formateado en es-VE (40.000,00).
+ *
+ * @param {string|HTMLElement|jQuery} selector
+ * @param {number|string} valorNumerico
+ */
+window.establecerValorInputMoneda = function (selector, valorNumerico) {
+    const $input = $(selector);
+    if (!$input.length) {
+        return;
+    }
+
+    const num = Math.max(0, window.parsearMontoFormateado(valorNumerico));
+    const centavos = Math.round(num * 100);
+    $input.data("centavos", centavos);
+    $input.val(window.formatearMonto(centavos / 100, 2));
+};
+
+/**
+ * Obtiene el valor numérico exacto (hasta 2 decimales) de un input monetario estilo banco.
+ *
+ * @param {string|HTMLElement|jQuery} selector
+ * @returns {number}
+ */
+window.obtenerValorInputMoneda = function (selector) {
+    const $input = $(selector);
+    if (!$input.length) {
+        return 0;
+    }
+
+    const centavos = $input.data("centavos");
+    if (typeof centavos === "number" && Number.isFinite(centavos)) {
+        return Math.round(centavos) / 100;
+    }
+
+    return Math.round(window.parsearMontoFormateado($input.val()) * 100) / 100;
+};
+
+/**
+ * Inicializa un input monetario estilo banco / cajero (entrada de derecha a izquierda por decimales).
+ * Al teclear 4,0,0,0,0,0,0 muestra: 0,04 -> 0,40 -> 4,00 -> 40,00 -> 400,00 -> 4.000,00 -> 40.000,00.
+ *
+ * @param {string|HTMLElement|jQuery} selector
+ * @param {{ maxCentavos?: number, onChange?: Function, onEnter?: Function }} [opciones={}]
+ */
+window.inicializarInputMonedaBancario = function (selector, opciones = {}) {
+    const $input = $(selector);
+    if (!$input.length) {
+        return;
+    }
+
+    const maxCentavos = opciones.maxCentavos || 999999999999;
+
+    const renderizar = function (centavos, dispararCallback = true) {
+        const limpio = Math.max(0, Math.min(maxCentavos, Math.floor(centavos || 0)));
+        $input.data("centavos", limpio);
+        $input.val(window.formatearMonto(limpio / 100, 2));
+        const el = $input[0];
+        if (el && document.activeElement === el && typeof el.setSelectionRange === "function") {
+            const len = el.value.length;
+            el.setSelectionRange(len, len);
+        }
+        if (dispararCallback && typeof opciones.onChange === "function") {
+            opciones.onChange(limpio / 100);
+        }
+    };
+
+    if (typeof $input.data("centavos") !== "number") {
+        const inicial = Math.round(Math.max(0, window.parsearMontoFormateado($input.val())) * 100);
+        renderizar(inicial, false);
+    }
+
+    $input.off(".monedaBancaria");
+
+    $input.on("keydown.monedaBancaria", function (e) {
+        const key = e.key;
+
+        if (key === "Enter") {
+            if (typeof opciones.onEnter === "function") {
+                e.preventDefault();
+                opciones.onEnter(window.obtenerValorInputMoneda($input));
+            }
+            return;
+        }
+
+        if (
+            key === "Tab" ||
+            key === "Escape" ||
+            key === "ArrowLeft" ||
+            key === "ArrowRight" ||
+            key === "Home" ||
+            key === "End" ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.altKey
+        ) {
+            return;
+        }
+
+        const el = this;
+        const todoSeleccionado =
+            typeof el.selectionStart === "number" &&
+            typeof el.selectionEnd === "number" &&
+            el.selectionStart === 0 &&
+            el.selectionEnd === el.value.length &&
+            el.value.length > 0;
+
+        if (/^\d$/.test(key)) {
+            e.preventDefault();
+            const actual = todoSeleccionado ? 0 : ($input.data("centavos") || 0);
+            const nuevo = actual * 10 + parseInt(key, 10);
+            if (nuevo <= maxCentavos) {
+                renderizar(nuevo, true);
+            }
+            return;
+        }
+
+        if (key === "Backspace") {
+            e.preventDefault();
+            if (todoSeleccionado) {
+                renderizar(0, true);
+                return;
+            }
+            const actual = $input.data("centavos") || 0;
+            renderizar(Math.floor(actual / 10), true);
+            return;
+        }
+
+        if (key === "Delete") {
+            e.preventDefault();
+            renderizar(0, true);
+            return;
+        }
+
+        e.preventDefault();
+    });
+
+    $input.on("paste.monedaBancaria", function (e) {
+        e.preventDefault();
+        const texto = (e.originalEvent?.clipboardData || window.clipboardData)?.getData("text") || "";
+        const num = Math.max(0, window.parsearMontoFormateado(texto));
+        renderizar(Math.round(num * 100), true);
+    });
+
+    $input.on("input.monedaBancaria", function () {
+        const soloDigitos = String($input.val() || "").replace(/\D/g, "");
+        const centavos = soloDigitos ? parseInt(soloDigitos, 10) : 0;
+        renderizar(centavos, true);
+    });
+};

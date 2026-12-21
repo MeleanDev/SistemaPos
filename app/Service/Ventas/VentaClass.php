@@ -914,8 +914,8 @@ class VentaClass
 
             // Procesar Pagos
             $pagosInput = $datos['pagos'] ?? [];
-            $montoTotalPagadoUsd = 0;
-            $montoTotalPagadoBs = 0;
+            $montoTotalPagadoUsdExacto = 0.0;
+            $montoTotalPagadoBs = 0.0;
             $pagosParaInsertar = [];
 
             foreach ($pagosInput as $p) {
@@ -942,39 +942,49 @@ class VentaClass
                 }
 
                 $esBolivares = in_array($monedaPago, ['VES', 'BS'], true);
-                $montoUsd = $esBolivares ? ($tasaPago > 0 ? round($montoOrigen / $tasaPago, 2) : 0) : $montoOrigen;
-                $montoBs = $esBolivares ? $montoOrigen : round($montoOrigen * $tasaPago, 2);
+                $tasaConversion = $esBolivares ? ($tasaPago > 0 ? $tasaPago : $tasaCambio) : $tasaCambio;
+                $montoUsdExacto = $esBolivares ? ($tasaConversion > 0 ? ($montoOrigen / $tasaConversion) : 0.0) : $montoOrigen;
+                $montoUsd = round($montoUsdExacto, 2);
+                $montoBs = $esBolivares ? round($montoOrigen, 2) : round($montoOrigen * $tasaCambio, 2);
 
-                $montoTotalPagadoUsd += $montoUsd;
-                $montoTotalPagadoBs += $montoBs;
+                $montoTotalPagadoUsdExacto += $montoUsdExacto;
+                $montoTotalPagadoBs = round($montoTotalPagadoBs + $montoBs, 2);
 
                 $pagosParaInsertar[] = [
                     'metodo_pago_id' => $metodoId,
                     'moneda' => $monedaPago,
                     'tasa_cambio' => $tasaPago,
-                    'monto_origen' => $montoOrigen,
+                    'monto_origen' => round($montoOrigen, 2),
                     'monto_usd' => $montoUsd,
                     'monto_bs' => $montoBs,
                     'referencia' => $referencia,
                 ];
             }
 
-            $vueltoUsd = 0;
-            $vueltoBs = 0;
-            $saldoPendienteUsd = 0;
-            $saldoPendienteBs = 0;
+            $montoTotalPagadoUsd = round($montoTotalPagadoUsdExacto, 2);
+
+            $vueltoUsd = 0.0;
+            $vueltoBs = 0.0;
+            $saldoPendienteUsd = 0.0;
+            $saldoPendienteBs = 0.0;
 
             if ($condicionPago === 'credito') {
-                $saldoPendienteUsd = max(0, $totalGeneralUsd - $montoTotalPagadoUsd);
-                $saldoPendienteBs = round($saldoPendienteUsd * $tasaCambio, 2);
+                $saldoPendienteBs = max(0.0, round($totalGeneralBs - $montoTotalPagadoBs, 2));
+                $saldoPendienteUsd = $saldoPendienteBs > 0 && $tasaCambio > 0
+                    ? round($saldoPendienteBs / $tasaCambio, 2)
+                    : 0.0;
             } else {
-                if ($montoTotalPagadoUsd > $totalGeneralUsd) {
-                    $vueltoUsd = round($montoTotalPagadoUsd - $totalGeneralUsd, 2);
-                    $vueltoBs = round($vueltoUsd * $tasaCambio, 2);
-                } elseif ($montoTotalPagadoUsd < $totalGeneralUsd) {
-                    $saldoPendienteUsd = round($totalGeneralUsd - $montoTotalPagadoUsd, 2);
-                    $saldoPendienteBs = round($saldoPendienteUsd * $tasaCambio, 2);
-                    $condicionPago = 'credito';
+                if ($montoTotalPagadoBs < $totalGeneralBs) {
+                    throw new Exception(
+                        'El monto pagado ($'.number_format($montoTotalPagadoUsd, 2).' / Bs. '.number_format($montoTotalPagadoBs, 2).
+                        ') es menor al total de la venta ($'.number_format($totalGeneralUsd, 2).' / Bs. '.number_format($totalGeneralBs, 2).
+                        '). Para registrar saldo pendiente, utiliza condición de pago a crédito.'
+                    );
+                } elseif ($montoTotalPagadoBs > $totalGeneralBs) {
+                    $vueltoBs = round($montoTotalPagadoBs - $totalGeneralBs, 2);
+                    $vueltoUsd = $tasaCambio > 0
+                        ? round($vueltoBs / $tasaCambio, 2)
+                        : round(max(0.0, $montoTotalPagadoUsd - $totalGeneralUsd), 2);
                 }
             }
 
@@ -1083,8 +1093,8 @@ class VentaClass
                 'total_usd' => $totalGeneralUsd,
                 'total_bs' => $totalGeneralBs,
                 'condicion_pago' => $condicionPago,
-                'monto_pagado_usd' => min($montoTotalPagadoUsd, $totalGeneralUsd),
-                'monto_pagado_bs' => round(min($montoTotalPagadoUsd, $totalGeneralUsd) * $tasaCambio, 2),
+                'monto_pagado_usd' => $saldoPendienteBs <= 0 ? $totalGeneralUsd : min($montoTotalPagadoUsd, $totalGeneralUsd),
+                'monto_pagado_bs' => min($montoTotalPagadoBs, $totalGeneralBs),
                 'vuelto_usd' => $vueltoUsd,
                 'vuelto_bs' => $vueltoBs,
                 'saldo_pendiente_usd' => $saldoPendienteUsd,

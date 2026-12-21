@@ -61,6 +61,12 @@ $(document).ready(function () {
     configurarAtajosTecladoPos();
     configurarBuscadorProductosPos();
     configurarBuscadorClientesPos();
+    inicializarInputMonedaBancario("#cobroInputMonto", {
+        onEnter: () => agregarPagoALista(),
+    });
+    inicializarInputMonedaBancario("#modalDetalleInputDescuentoMonto", {
+        onChange: () => sincronizarDescuentoModalDetalle("monto"),
+    });
     $("#modalInicioVentaCliente").on("shown.bs.modal", function () {
         const $inp = $("#posInputClienteModal");
         $inp.trigger("focus");
@@ -70,14 +76,6 @@ $(document).ready(function () {
         posAlmacenActualId = parseInt($(this).val()) || null;
     });
 });
-
-const formatearMonto = function (monto, decimales = 2) {
-    const num = parseFloat(monto) || 0;
-    return num.toLocaleString("es-VE", {
-        minimumFractionDigits: decimales,
-        maximumFractionDigits: decimales,
-    });
-};
 
 const cargarDatosInicialesPos = async function () {
     try {
@@ -165,24 +163,55 @@ const cargarDatosInicialesPos = async function () {
     }
 };
 
+const detectarMonedaPorMetodo = function (nombreMetodo) {
+    const nombre = (nombreMetodo || "").toLowerCase();
+    const esExplicitoUsd = nombre.includes("usd") || nombre.includes("dólar") || nombre.includes("dolar") || nombre.includes("zelle") || nombre.includes("divisa") || nombre.includes("binance") || nombre.includes("paypal");
+    if (esExplicitoUsd) {
+        return "USD";
+    }
+    const esBs = nombre.includes("pago móvil") || nombre.includes("pago movil") || nombre.includes("punto") || nombre.includes("bolívar") || nombre.includes("bolivar") || nombre.includes("biopago") || nombre.includes("transferencia") || /\bbs\.?\b/.test(nombre);
+    return esBs ? "VES" : "USD";
+};
+
 const poblarSelectMetodosPago = function () {
     const $selMetodo = $("#cobroSelectMetodo");
     $selMetodo.empty();
 
     if (Array.isArray(posCatalogos.metodos_pago)) {
         posCatalogos.metodos_pago.forEach((m) => {
-            const esBs = (m.nombre || "").toLowerCase().includes("pago móvil") || (m.nombre || "").toLowerCase().includes("punto") || (m.nombre || "").toLowerCase().includes("bolívar") || (m.nombre || "").toLowerCase().includes("transferencia");
-            const monedaDefault = esBs ? "VES" : "USD";
+            const monedaDefault = detectarMonedaPorMetodo(m.nombre);
             $selMetodo.append(`<option value="${m.id}" data-moneda="${monedaDefault}">${m.nombre}</option>`);
         });
     }
     actualizarMonedaPagoSeleccionada();
 };
 
+const actualizarMontoSugeridoCobro = function (seleccionar = true) {
+    const moneda = $("#cobroSelectMoneda").val() || "USD";
+    const resumen = obtenerResumenPagosCobro();
+    const sugerido = moneda === "VES" ? resumen.faltanteBs : resumen.faltanteUsd;
+    establecerValorInputMoneda("#cobroInputMonto", sugerido);
+    if (seleccionar && $("#modalCobroVenta").hasClass("show")) {
+        const el = document.getElementById("cobroInputMonto");
+        if (el) {
+            el.focus();
+            el.select();
+        }
+    }
+};
+
 const actualizarMonedaPagoSeleccionada = function () {
     const $opt = $("#cobroSelectMetodo option:selected");
     const moneda = $opt.data("moneda") || "USD";
+    $("#cobroSelectMoneda").val(moneda);
     $("#cobroSimboloMonedaPago").text(moneda === "VES" ? "Bs." : "$");
+    actualizarMontoSugeridoCobro(true);
+};
+
+const cambiarMonedaPagoManual = function () {
+    const moneda = $("#cobroSelectMoneda").val() || "USD";
+    $("#cobroSimboloMonedaPago").text(moneda === "VES" ? "Bs." : "$");
+    actualizarMontoSugeridoCobro(true);
 };
 
 const activarModoConsulta = function () {
@@ -802,8 +831,8 @@ const renderizarDropdownProductos = function (productos, requiereModal = false) 
     productos.slice(0, 8).forEach((p) => {
         const precioDetalUsd = parseFloat(p.precio_detal_usd) || 0;
         const precioMayorUsd = parseFloat(p.precio_mayorista_usd) || 0;
-        const precioDetalBs = (precioDetalUsd * posTasaDia).toFixed(2);
-        const precioMayorBs = (precioMayorUsd * posTasaDia).toFixed(2);
+        const precioDetalBs = formatearMonto(precioDetalUsd * posTasaDia, 2);
+        const precioMayorBs = formatearMonto(precioMayorUsd * posTasaDia, 2);
 
         let stockAlmacenActual = 0;
         if (p.tipo_item === 'producto' && p.maneja_seriales && Array.isArray(p.seriales_disponibles)) {
@@ -866,8 +895,8 @@ const renderizarDropdownProductos = function (productos, requiereModal = false) 
                         </div>
                         <div class="small font-monospace text-muted mt-0.5">
                             Stock: ${stockText}
-                            • Detal: <strong class="text-primary">$${precioDetalUsd.toFixed(2)}</strong> <small class="text-muted">(Bs. ${precioDetalBs})</small>
-                            • Mayor: <strong style="color: #7e22ce;">$${precioMayorUsd.toFixed(2)}</strong> <small class="text-muted">(Bs. ${precioMayorBs})</small>
+                            • Detal: <strong class="text-primary">$ ${formatearMonto(precioDetalUsd, 2)}</strong> <small class="text-muted">(Bs. ${precioDetalBs})</small>
+                            • Mayor: <strong style="color: #7e22ce;">$ ${formatearMonto(precioMayorUsd, 2)}</strong> <small class="text-muted">(Bs. ${precioMayorBs})</small>
                         </div>
                     </div>
                 </div>
@@ -1133,8 +1162,8 @@ const abrirModalSeleccionCantidadAlmacen = function (prod) {
 
     const detalUsd = parseFloat(prod.precio_detal_usd || 0);
     const mayorUsd = parseFloat(prod.precio_mayorista_usd || 0);
-    $("#modalDetallePrecioDetal").text(`Detal: $${detalUsd.toFixed(2)}`);
-    $("#modalDetallePrecioMayor").text(`Mayor: $${mayorUsd.toFixed(2)}`);
+    $("#modalDetallePrecioDetal").text(`Detal: $ ${formatearMonto(detalUsd, 2)}`);
+    $("#modalDetallePrecioMayor").text(`Mayor: $ ${formatearMonto(mayorUsd, 2)}`);
 
     $("#modalDetalleBadgeIva").text(prod.aplica_iva ? `IVA ${prod.iva_porcentaje}%` : "Exento")
         .removeClass("bg-primary-subtle text-primary bg-secondary-subtle text-secondary")
@@ -1215,7 +1244,7 @@ const abrirModalSeleccionCantidadAlmacen = function (prod) {
     }
 
     $("#modalDetalleInputDescuento").val(0);
-    $("#modalDetalleInputDescuentoMonto").val(0);
+    establecerValorInputMoneda("#modalDetalleInputDescuentoMonto", 0);
     $("#modalDetalleTasa").text(formatearMonto(posTasaDia, 2));
 
     actualizarStockAlmacenModalDetalle();
@@ -1244,19 +1273,22 @@ const sincronizarDescuentoModalDetalle = function (origen) {
     const precioUnit = posTipoVentaActual === "mayor" ? parseFloat(prod.precio_mayorista_usd || 0) : parseFloat(prod.precio_detal_usd || 0);
     const bruto = roundDecimals(cant * precioUnit, 2);
 
-    let monto = parseFloat($("#modalDetalleInputDescuentoMonto").val()) || 0;
+    let monto = obtenerValorInputMoneda("#modalDetalleInputDescuentoMonto");
     let pct = parseFloat($("#modalDetalleInputDescuento").val()) || 0;
 
     if (origen === "monto") {
         if (monto < 0) monto = 0;
-        if (monto > bruto) monto = bruto;
+        if (monto > bruto) {
+            monto = bruto;
+            establecerValorInputMoneda("#modalDetalleInputDescuentoMonto", monto);
+        }
         pct = bruto > 0 ? roundDecimals((monto / bruto) * 100, 2) : 0;
         $("#modalDetalleInputDescuento").val(pct > 0 ? pct : "");
     } else if (origen === "porcentaje") {
         if (pct < 0) pct = 0;
         if (pct > 100) pct = 100;
         monto = roundDecimals(bruto * (pct / 100), 2);
-        $("#modalDetalleInputDescuentoMonto").val(monto > 0 ? monto : "");
+        establecerValorInputMoneda("#modalDetalleInputDescuentoMonto", monto);
     }
 
     actualizarSubtotalModalDetalle();
@@ -1269,7 +1301,7 @@ const actualizarSubtotalModalDetalle = function () {
     const precioUnit = posTipoVentaActual === "mayor" ? parseFloat(prod.precio_mayorista_usd || 0) : parseFloat(prod.precio_detal_usd || 0);
     const bruto = roundDecimals(cant * precioUnit, 2);
 
-    let montoDesc = parseFloat($("#modalDetalleInputDescuentoMonto").val()) || 0;
+    let montoDesc = obtenerValorInputMoneda("#modalDetalleInputDescuentoMonto");
     let pctDesc = parseFloat($("#modalDetalleInputDescuento").val()) || 0;
 
     if (montoDesc <= 0 && pctDesc > 0) {
@@ -1281,8 +1313,8 @@ const actualizarSubtotalModalDetalle = function () {
     const subtotalUsd = Math.max(0, roundDecimals(bruto - montoDesc, 2));
     const subtotalBs = roundDecimals(subtotalUsd * posTasaDia, 2);
 
-    $("#modalDetalleSubtotalUsd").text(`$ ${subtotalUsd.toFixed(2)}`);
-    $("#modalDetalleSubtotalBs").text(`Bs. ${subtotalBs.toFixed(2)}`);
+    $("#modalDetalleSubtotalUsd").text(`$ ${formatearMonto(subtotalUsd, 2)}`);
+    $("#modalDetalleSubtotalBs").text(`Bs. ${formatearMonto(subtotalBs, 2)}`);
 };
 
 const alterarCantidadModalDetalle = function (delta) {
@@ -1307,7 +1339,7 @@ const confirmarAgregarConDetalle = function (e) {
     const prod = productoSeleccionadoModalDetalle;
     const cant = parseFloat($("#modalDetalleInputCantidad").val()) || 1;
     const descPorc = parseFloat($("#modalDetalleInputDescuento").val()) || 0;
-    const descMonto = parseFloat($("#modalDetalleInputDescuentoMonto").val()) || 0;
+    const descMonto = obtenerValorInputMoneda("#modalDetalleInputDescuentoMonto");
     const almId = parseInt($("#modalDetalleSelectAlmacen").val()) || posAlmacenActualId;
 
     if (cant <= 0) {
@@ -1600,7 +1632,7 @@ const renderizarCarritoPos = function () {
     posCarrito.forEach((item, idx) => {
         const cant = parseFloat(item.cantidad) || 0;
         const precioUnitUsd = parseFloat(item.precio_unitario_usd) || 0;
-        const precioUnitBs = (precioUnitUsd * posTasaDia).toFixed(2);
+        const precioUnitBs = formatearMonto(precioUnitUsd * posTasaDia, 2);
         const subtotalUsd = parseFloat(item.subtotal_usd) || 0;
         const subtotalBs = parseFloat(item.subtotal_bs) || (subtotalUsd * posTasaDia);
         const aplicaIva = item.aplica_iva === true || item.aplica_iva === 'true' || item.aplica_iva === 1 || item.aplica_iva === '1';
@@ -1643,7 +1675,7 @@ const renderizarCarritoPos = function () {
             : '';
 
         const badgeDescuento = (item.descuento_usd > 0 || item.descuento_porcentaje > 0)
-            ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle font-monospace ms-1" style="font-size: 0.68rem;" title="Descuento aplicado"><i class="fas fa-tag me-1"></i>-${parseFloat(item.descuento_porcentaje || 0)}% (-$${parseFloat(item.descuento_usd || 0).toFixed(2)})</span>`
+            ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle font-monospace ms-1" style="font-size: 0.68rem;" title="Descuento aplicado"><i class="fas fa-tag me-1"></i>-${parseFloat(item.descuento_porcentaje || 0)}% (-$ ${formatearMonto(item.descuento_usd || 0, 2)})</span>`
             : '';
 
         const cantidadHtml = (item.tipo_item === 'moto' || item.producto_serial_id)
@@ -1692,7 +1724,7 @@ const renderizarCarritoPos = function () {
                 </td>
 
                 <td class="text-end font-monospace">
-                    <strong class="text-primary d-block" style="font-size: 0.92rem;">$ ${precioUnitUsd.toFixed(2)}</strong>
+                    <strong class="text-primary d-block" style="font-size: 0.92rem;">$ ${formatearMonto(precioUnitUsd, 2)}</strong>
                     <small class="badge rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.72rem; background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
                         Bs. ${precioUnitBs}
                     </small>
@@ -1705,9 +1737,9 @@ const renderizarCarritoPos = function () {
                 </td>
 
                 <td class="text-end font-monospace">
-                    <strong class="text-dark d-block" style="font-size: 0.96rem;">$ ${subtotalUsd.toFixed(2)}</strong>
+                    <strong class="text-dark d-block" style="font-size: 0.96rem;">$ ${formatearMonto(subtotalUsd, 2)}</strong>
                     <small class="badge rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.72rem; background-color: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;">
-                        Bs. ${subtotalBs.toFixed(2)}
+                        Bs. ${formatearMonto(subtotalBs, 2)}
                     </small>
                 </td>
 
@@ -1739,9 +1771,9 @@ const renderizarCarritoPos = function () {
                             ${cantidadHtml}
                         </div>
                         <div class="text-end font-monospace">
-                            <small class="text-muted d-block" style="font-size: 0.70rem;">$ ${precioUnitUsd.toFixed(2)} c/u</small>
-                            <strong class="text-dark d-block" style="font-size: 0.92rem;">$ ${subtotalUsd.toFixed(2)}</strong>
-                            <small class="text-primary fw-bold" style="font-size: 0.70rem;">Bs. ${subtotalBs.toFixed(2)}</small>
+                            <small class="text-muted d-block" style="font-size: 0.70rem;">$ ${formatearMonto(precioUnitUsd, 2)} c/u</small>
+                            <strong class="text-dark d-block" style="font-size: 0.92rem;">$ ${formatearMonto(subtotalUsd, 2)}</strong>
+                            <small class="text-primary fw-bold" style="font-size: 0.70rem;">Bs. ${formatearMonto(subtotalBs, 2)}</small>
                         </div>
                     </div>
                 </div>
@@ -1804,17 +1836,17 @@ const recalcularTotalesPos = function () {
     const totalIvaBs = roundDecimals(totalIvaUsd * posTasaDia, 2);
     const totalGeneralBs = roundDecimals(totalGeneralUsd * posTasaDia, 2);
 
-    $("#posTotalNetoUsd").text(`$ ${subtotalNetoUsd.toFixed(2)}`);
-    $("#posTotalNetoBs").text(`Bs. ${subtotalNetoBs.toFixed(2)}`);
+    $("#posTotalNetoUsd").text(`$ ${formatearMonto(subtotalNetoUsd, 2)}`);
+    $("#posTotalNetoBs").text(`Bs. ${formatearMonto(subtotalNetoBs, 2)}`);
 
-    $("#posTotalIvaUsd").text(`$ ${totalIvaUsd.toFixed(2)}`);
-    $("#posTotalIvaBs").text(`Bs. ${totalIvaBs.toFixed(2)}`);
+    $("#posTotalIvaUsd").text(`$ ${formatearMonto(totalIvaUsd, 2)}`);
+    $("#posTotalIvaBs").text(`Bs. ${formatearMonto(totalIvaBs, 2)}`);
 
-    $("#posTotalVentaUsd").text(`$ ${totalGeneralUsd.toFixed(2)}`);
-    $("#posTotalVentaBs").text(`Bs. ${totalGeneralBs.toFixed(2)}`);
+    $("#posTotalVentaUsd").text(`$ ${formatearMonto(totalGeneralUsd, 2)}`);
+    $("#posTotalVentaBs").text(`Bs. ${formatearMonto(totalGeneralBs, 2)}`);
 
-    $("#posMobileTotalUsd").text(`$ ${totalGeneralUsd.toFixed(2)}`);
-    $("#posMobileTotalBs").text(`(Bs. ${totalGeneralBs.toFixed(2)})`);
+    $("#posMobileTotalUsd").text(`$ ${formatearMonto(totalGeneralUsd, 2)}`);
+    $("#posMobileTotalBs").text(`(Bs. ${formatearMonto(totalGeneralBs, 2)})`);
 };
 
 const abrirModalCobro = function () {
@@ -1873,8 +1905,8 @@ const abrirModalCobro = function () {
     const totalGeneralUsd = obtenerTotalVentaUsd();
     const totalGeneralBs = roundDecimals(totalGeneralUsd * posTasaDia, 2);
 
-    $("#cobroModalTotalUsd").text(`$ ${totalGeneralUsd.toFixed(2)}`);
-    $("#cobroModalTotalBs").text(`Bs. ${totalGeneralBs.toFixed(2)}`);
+    $("#cobroModalTotalUsd").text(`$ ${formatearMonto(totalGeneralUsd, 2)}`);
+    $("#cobroModalTotalBs").text(`Bs. ${formatearMonto(totalGeneralBs, 2)}`);
 
     $("#cobroCondicionPago").val("contado");
     toggleCondicionPagoCobro();
@@ -1883,8 +1915,13 @@ const abrirModalCobro = function () {
     renderizarListaPagosCobro();
 
     const $primerMetodo = $("#cobroSelectMetodo option:first");
-    const esBs = $primerMetodo.data("moneda") === "VES";
-    $("#cobroInputMonto").val(esBs ? totalGeneralBs.toFixed(2) : totalGeneralUsd.toFixed(2));
+    if ($primerMetodo.length) {
+        $("#cobroSelectMetodo").val($primerMetodo.val());
+    }
+    const monedaInicial = $primerMetodo.data("moneda") || "USD";
+    $("#cobroSelectMoneda").val(monedaInicial);
+    $("#cobroSimboloMonedaPago").text(monedaInicial === "VES" ? "Bs." : "$");
+    establecerValorInputMoneda("#cobroInputMonto", monedaInicial === "VES" ? totalGeneralBs : totalGeneralUsd);
     $("#cobroInputReferencia").val("");
 
     bootstrap.Modal.getOrCreateInstance(document.getElementById("modalCobroVenta")).show();
@@ -1916,8 +1953,8 @@ const calcularVencimientoCobro = function () {
 const agregarPagoALista = function () {
     const metodoId = parseInt($("#cobroSelectMetodo").val()) || 0;
     const metodoNombre = $("#cobroSelectMetodo option:selected").text();
-    const moneda = $("#cobroSelectMetodo option:selected").data("moneda") || "USD";
-    const monto = parseFloat($("#cobroInputMonto").val()) || 0;
+    const moneda = $("#cobroSelectMoneda").val() || $("#cobroSelectMetodo option:selected").data("moneda") || "USD";
+    const monto = obtenerValorInputMoneda("#cobroInputMonto");
     const referencia = $("#cobroInputReferencia").val().trim();
 
     if (monto <= 0) {
@@ -1928,29 +1965,24 @@ const agregarPagoALista = function () {
         return;
     }
 
-    const montoUsd = moneda === "VES" ? roundDecimals(monto / posTasaDia, 2) : monto;
-    const montoBs = moneda === "VES" ? monto : roundDecimals(monto * posTasaDia, 2);
+    const montoUsdExacto = moneda === "VES" ? (posTasaDia > 0 ? monto / posTasaDia : 0) : monto;
+    const montoUsd = roundDecimals(montoUsdExacto, 2);
+    const montoBs = moneda === "VES" ? roundDecimals(monto, 2) : roundDecimals(monto * posTasaDia, 2);
 
     posPagos.push({
         metodo_pago_id: metodoId,
         metodo_nombre: metodoNombre,
         moneda: moneda,
         tasa_cambio: posTasaDia,
-        monto_origen: monto,
+        monto_origen: roundDecimals(monto, 2),
+        monto_usd_exacto: montoUsdExacto,
         monto_usd: montoUsd,
         monto_bs: montoBs,
         referencia: referencia,
     });
 
     renderizarListaPagosCobro();
-
-    const faltante = obtenerMontoFaltanteUsd();
-    if (faltante > 0) {
-        const esBs = $("#cobroSelectMetodo option:selected").data("moneda") === "VES";
-        $("#cobroInputMonto").val(esBs ? (faltante * posTasaDia).toFixed(2) : faltante.toFixed(2)).focus().select();
-    } else {
-        $("#cobroInputMonto").val("");
-    }
+    actualizarMontoSugeridoCobro(true);
     $("#cobroInputReferencia").val("");
 };
 
@@ -1958,6 +1990,7 @@ const eliminarPagoDeLista = function (idx) {
     if (idx < 0 || idx >= posPagos.length) return;
     posPagos.splice(idx, 1);
     renderizarListaPagosCobro();
+    actualizarMontoSugeridoCobro(false);
 };
 
 const renderizarListaPagosCobro = function () {
@@ -1965,7 +1998,7 @@ const renderizarListaPagosCobro = function () {
     $tbody.empty();
 
     if (posPagos.length === 0) {
-        $tbody.append('<tr><td colspan="6" class="text-center text-muted py-3 small">No has ingresado ningún pago aún.</td></tr>');
+        $tbody.append('<tr><td colspan="7" class="text-center text-muted py-3 small">No has ingresado ningún pago aún.</td></tr>');
         $("#cobroContadorPagos").text("0 Pagos");
         actualizarBalancesCobro();
         return;
@@ -1978,8 +2011,9 @@ const renderizarListaPagosCobro = function () {
             <tr>
                 <td class="font-monospace fw-bold text-dark">${p.metodo_nombre}</td>
                 <td class="font-monospace"><span class="badge ${p.moneda === 'VES' ? 'bg-info-subtle text-info-emphasis' : 'bg-success-subtle text-success'} rounded-pill">${p.moneda}</span></td>
-                <td class="text-end font-monospace fw-semibold">${p.moneda === 'VES' ? 'Bs. ' : '$ '}${p.monto_origen.toFixed(2)}</td>
-                <td class="text-end font-monospace text-success fw-bold">$ ${p.monto_usd.toFixed(2)}</td>
+                <td class="text-end font-monospace fw-semibold">${p.moneda === 'VES' ? 'Bs. ' : '$ '}${formatearMonto(p.monto_origen, 2)}</td>
+                <td class="text-end font-monospace text-success fw-bold">$ ${formatearMonto(p.monto_usd, 2)}</td>
+                <td class="text-end font-monospace text-primary fw-semibold">Bs. ${formatearMonto(p.monto_bs, 2)}</td>
                 <td class="font-monospace text-muted small">${p.referencia || '--'}</td>
                 <td class="text-center">
                     <button type="button" class="btn btn-outline-danger btn-sm rounded-circle p-0" onclick="eliminarPagoDeLista(${idx})" style="width: 24px; height: 24px;">
@@ -2002,29 +2036,72 @@ const obtenerTotalVentaUsd = function () {
     return roundDecimals(totalGeneralUsd, 2);
 };
 
+const obtenerResumenPagosCobro = function () {
+    const totalUsd = obtenerTotalVentaUsd();
+    const totalBs = roundDecimals(totalUsd * posTasaDia, 2);
+    const pagadoBs = roundDecimals(posPagos.reduce((acc, p) => acc + (parseFloat(p.monto_bs) || 0), 0), 2);
+    const pagadoUsdExacto = posPagos.reduce((acc, p) => acc + (parseFloat(p.monto_usd_exacto ?? p.monto_usd) || 0), 0);
+    const pagadoUsd = roundDecimals(pagadoUsdExacto, 2);
+
+    if (pagadoBs >= totalBs) {
+        const vueltoBs = roundDecimals(pagadoBs - totalBs, 2);
+        const vueltoUsd = vueltoBs > 0 && posTasaDia > 0 ? roundDecimals(vueltoBs / posTasaDia, 2) : 0;
+        const pagadoUsdDisplay = vueltoBs === 0 ? totalUsd : roundDecimals(totalUsd + vueltoUsd, 2);
+        return {
+            totalUsd,
+            totalBs,
+            pagadoUsd: pagadoUsdDisplay,
+            pagadoBs,
+            faltanteUsd: 0,
+            faltanteBs: 0,
+            vueltoUsd,
+            vueltoBs,
+            cubierto: true,
+        };
+    }
+
+    const faltanteBs = roundDecimals(totalBs - pagadoBs, 2);
+    const faltanteUsd = posTasaDia > 0 ? roundDecimals(faltanteBs / posTasaDia, 2) : Math.max(0, roundDecimals(totalUsd - pagadoUsd, 2));
+
+    return {
+        totalUsd,
+        totalBs,
+        pagadoUsd,
+        pagadoBs,
+        faltanteUsd,
+        faltanteBs,
+        vueltoUsd: 0,
+        vueltoBs: 0,
+        cubierto: false,
+    };
+};
+
 const obtenerMontoFaltanteUsd = function () {
-    const total = obtenerTotalVentaUsd();
-    const pagado = posPagos.reduce((acc, p) => acc + p.monto_usd, 0);
-    return Math.max(0, roundDecimals(total - pagado, 2));
+    return obtenerResumenPagosCobro().faltanteUsd;
+};
+
+const obtenerMontoFaltanteBs = function () {
+    return obtenerResumenPagosCobro().faltanteBs;
 };
 
 const actualizarBalancesCobro = function () {
-    const total = obtenerTotalVentaUsd();
-    const pagado = posPagos.reduce((acc, p) => acc + p.monto_usd, 0);
+    const resumen = obtenerResumenPagosCobro();
     const cond = $("#cobroCondicionPago").val();
 
-    $("#cobroBalancePagadoUsd").text(`$ ${pagado.toFixed(2)} (Bs. ${(pagado * posTasaDia).toFixed(2)})`);
+    $("#cobroBalancePagadoUsd").text(`$ ${formatearMonto(resumen.pagadoUsd, 2)} (Bs. ${formatearMonto(resumen.pagadoBs, 2)})`);
 
-    if (pagado >= total) {
-        const vueltoUsd = roundDecimals(pagado - total, 2);
-        const vueltoBs = roundDecimals(vueltoUsd * posTasaDia, 2);
-        $("#cobroBalanceFaltanteUsd").text("$ 0.00").removeClass("text-danger").addClass("text-muted");
-        $("#cobroBalanceVueltoUsd").text(`$ ${vueltoUsd.toFixed(2)} (Bs. ${vueltoBs.toFixed(2)})`).removeClass("text-muted").addClass("text-success");
+    if (resumen.cubierto) {
+        $("#cobroBalanceFaltanteUsd").text("$ 0,00 (Bs. 0,00)").removeClass("text-danger").addClass("text-muted");
+        $("#cobroBalanceVueltoUsd")
+            .text(`$ ${formatearMonto(resumen.vueltoUsd, 2)} (Bs. ${formatearMonto(resumen.vueltoBs, 2)})`)
+            .removeClass("text-muted")
+            .addClass("text-success");
     } else {
-        const faltanteUsd = roundDecimals(total - pagado, 2);
-        const faltanteBs = roundDecimals(faltanteUsd * posTasaDia, 2);
-        $("#cobroBalanceFaltanteUsd").text(`$ ${faltanteUsd.toFixed(2)} (Bs. ${faltanteBs.toFixed(2)})`).removeClass("text-muted").addClass("text-danger");
-        $("#cobroBalanceVueltoUsd").text("$ 0.00").removeClass("text-success").addClass("text-muted");
+        $("#cobroBalanceFaltanteUsd")
+            .text(`$ ${formatearMonto(resumen.faltanteUsd, 2)} (Bs. ${formatearMonto(resumen.faltanteBs, 2)})`)
+            .removeClass("text-muted")
+            .addClass("text-danger");
+        $("#cobroBalanceVueltoUsd").text("$ 0,00 (Bs. 0,00)").removeClass("text-success").addClass("text-muted");
 
         if (cond === "credito") {
             $("#cobroLabelFaltante").text("Saldo a Crédito (CXC):");
@@ -2050,16 +2127,15 @@ const procesarVentaFinal = async function () {
         return;
     }
 
-    const total = obtenerTotalVentaUsd();
-    const pagado = posPagos.reduce((acc, p) => acc + p.monto_usd, 0);
+    const resumenPagos = obtenerResumenPagosCobro();
     const cond = $("#cobroCondicionPago").val();
 
-    if (cond === "contado" && pagado < total) {
+    if (cond === "contado" && !resumenPagos.cubierto) {
         if (window.notificacion) {
             return window.notificacion.fire({
                 icon: "warning",
                 title: "Pago incompleto",
-                text: `El monto pagado ($${pagado.toFixed(2)}) es menor al total ($${total.toFixed(2)}). Para registrar saldo pendiente, selecciona condición 'Crédito'.`,
+                text: `El monto pagado ($ ${formatearMonto(resumenPagos.pagadoUsd, 2)} / Bs. ${formatearMonto(resumenPagos.pagadoBs, 2)}) es menor al total ($ ${formatearMonto(resumenPagos.totalUsd, 2)} / Bs. ${formatearMonto(resumenPagos.totalBs, 2)}). Para registrar saldo pendiente, selecciona condición 'Crédito'.`,
             });
         }
         return;
@@ -2316,7 +2392,7 @@ const cargarListaCuentasEspera = async function () {
                         <td><strong class="text-dark font-monospace">${e.nota_referencia}</strong></td>
                         <td class="font-monospace small">${cliNombre}</td>
                         <td class="font-monospace text-muted small">${horaStr}</td>
-                        <td class="text-end font-monospace fw-bold text-success">$ ${parseFloat(e.total_usd).toFixed(2)}</td>
+                        <td class="text-end font-monospace fw-bold text-success">$ ${formatearMonto(e.total_usd, 2)}</td>
                         <td class="text-center">
                             <div class="d-flex justify-content-center gap-1">
                                 <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-0.5 fw-bold" onclick="recuperarCuentaEspera(${e.id})">
@@ -2494,8 +2570,8 @@ const renderizarTablaConsultaProductos = function (prods) {
 
         const detalUsd = parseFloat(p.precio_detal_usd || 0);
         const mayorUsd = parseFloat(p.precio_mayorista_usd || 0);
-        const detalBs = (detalUsd * posTasaDia).toFixed(2);
-        const mayorBs = (mayorUsd * posTasaDia).toFixed(2);
+        const detalBs = formatearMonto(detalUsd * posTasaDia, 2);
+        const mayorBs = formatearMonto(mayorUsd * posTasaDia, 2);
 
         const badgeIva = p.aplica_iva
             ? `<span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-0.5">IVA ${p.iva_porcentaje}%</span>`
@@ -2536,11 +2612,11 @@ const renderizarTablaConsultaProductos = function (prods) {
                     </span>
                 </td>
                 <td class="text-end font-monospace">
-                    <strong class="text-primary d-block">$ ${detalUsd.toFixed(2)}</strong>
+                    <strong class="text-primary d-block">$ ${formatearMonto(detalUsd, 2)}</strong>
                     <small class="text-muted">Bs. ${detalBs}</small>
                 </td>
                 <td class="text-end font-monospace">
-                    <strong style="color: #7e22ce;" class="d-block">$ ${mayorUsd.toFixed(2)}</strong>
+                    <strong style="color: #7e22ce;" class="d-block">$ ${formatearMonto(mayorUsd, 2)}</strong>
                     <small class="text-muted">Bs. ${mayorBs}</small>
                 </td>
                 <td class="text-center font-monospace small">
@@ -2638,11 +2714,11 @@ const modificarRenglonSeleccionado = function () {
                     <div class="p-2.5 mb-3 rounded-4 bg-white border shadow-xs d-flex justify-content-between align-items-center">
                         <div>
                             <span class="text-muted small d-block">Precio Unitario:</span>
-                            <strong class="text-dark font-monospace fs-6">$ ${precioUnit.toFixed(2)}</strong>
+                            <strong class="text-dark font-monospace fs-6">$ ${formatearMonto(precioUnit, 2)}</strong>
                         </div>
                         <div class="text-end">
                             <span class="text-muted small d-block">Total Bruto:</span>
-                            <strong id="swalTotalBruto" class="text-primary font-monospace fs-6">$ ${brutoInicial.toFixed(2)}</strong>
+                            <strong id="swalTotalBruto" class="text-primary font-monospace fs-6">$ ${formatearMonto(brutoInicial, 2)}</strong>
                         </div>
                     </div>
 
@@ -2662,7 +2738,7 @@ const modificarRenglonSeleccionado = function () {
                                 <label class="form-label small text-muted mb-1" for="swalInputMontoDesc">Monto Descuento ($)</label>
                                 <div class="input-group">
                                     <span class="input-group-text font-monospace bg-white text-muted fw-bold">$</span>
-                                    <input type="number" step="any" min="0" id="swalInputMontoDesc" class="form-control font-monospace fw-bold text-center" value="${descMontoInicial > 0 ? descMontoInicial : ''}" placeholder="0.00">
+                                    <input type="text" inputmode="numeric" autocomplete="off" id="swalInputMontoDesc" class="form-control font-monospace fw-bold text-end input-moneda-bancario" value="${formatearMonto(descMontoInicial, 2)}" placeholder="0,00">
                                 </div>
                             </div>
                             <div class="col-6">
@@ -2706,25 +2782,31 @@ const modificarRenglonSeleccionado = function () {
                     const cant = Math.max(0.001, parseFloat(inputCant.value) || 0);
                     const bruto = roundDecimals(cant * precioUnit, 2);
 
-                    let monto = parseFloat(inputMonto.value) || 0;
+                    let monto = obtenerValorInputMoneda("#swalInputMontoDesc");
                     let pct = parseFloat(inputPct.value) || 0;
 
                     if (origen === "monto") {
                         if (monto < 0) monto = 0;
-                        if (monto > bruto) monto = bruto;
+                        if (monto > bruto) {
+                            monto = bruto;
+                            establecerValorInputMoneda("#swalInputMontoDesc", monto);
+                        }
                         pct = bruto > 0 ? roundDecimals((monto / bruto) * 100, 2) : 0;
                         inputPct.value = pct > 0 ? pct : "";
                     } else if (origen === "porcentaje") {
                         if (pct < 0) pct = 0;
                         if (pct > 100) pct = 100;
                         monto = roundDecimals(bruto * (pct / 100), 2);
-                        inputMonto.value = monto > 0 ? monto : "";
+                        establecerValorInputMoneda("#swalInputMontoDesc", monto);
                     } else if (origen === "cantidad") {
                         if (pct > 0) {
                             monto = roundDecimals(bruto * (pct / 100), 2);
-                            inputMonto.value = monto > 0 ? monto : "";
+                            establecerValorInputMoneda("#swalInputMontoDesc", monto);
                         } else if (monto > 0) {
-                            if (monto > bruto) monto = bruto;
+                            if (monto > bruto) {
+                                monto = bruto;
+                                establecerValorInputMoneda("#swalInputMontoDesc", monto);
+                            }
                             pct = bruto > 0 ? roundDecimals((monto / bruto) * 100, 2) : 0;
                             inputPct.value = pct > 0 ? pct : "";
                         }
@@ -2733,14 +2815,18 @@ const modificarRenglonSeleccionado = function () {
                     const netoUsd = Math.max(0, roundDecimals(bruto - monto, 2));
                     const netoBs = roundDecimals(netoUsd * posTasaDia, 2);
 
-                    elTotalBruto.textContent = `$ ${bruto.toFixed(2)}`;
-                    elResumenDesc.textContent = `-$${monto.toFixed(2)} (${pct}%)`;
-                    elTotalNetoUsd.textContent = `$ ${netoUsd.toFixed(2)}`;
-                    elTotalNetoBs.textContent = `Bs. ${netoBs.toFixed(2)}`;
+                    elTotalBruto.textContent = `$ ${formatearMonto(bruto, 2)}`;
+                    elResumenDesc.textContent = `-$ ${formatearMonto(monto, 2)} (${pct}%)`;
+                    elTotalNetoUsd.textContent = `$ ${formatearMonto(netoUsd, 2)}`;
+                    elTotalNetoBs.textContent = `Bs. ${formatearMonto(netoBs, 2)}`;
                 }
 
+                inicializarInputMonedaBancario("#swalInputMontoDesc", {
+                    onChange: () => sincronizar("monto"),
+                });
+                establecerValorInputMoneda("#swalInputMontoDesc", descMontoInicial);
+
                 inputCant.addEventListener("input", () => sincronizar("cantidad"));
-                inputMonto.addEventListener("input", () => sincronizar("monto"));
                 inputPct.addEventListener("input", () => sincronizar("porcentaje"));
 
                 sincronizar(descMontoInicial > 0 ? "monto" : "porcentaje");
@@ -2751,7 +2837,7 @@ const modificarRenglonSeleccionado = function () {
             },
             preConfirm: () => {
                 const cant = Math.max(0.001, parseFloat(document.getElementById("swalInputCant").value) || 1);
-                const descMonto = Math.max(0, parseFloat(document.getElementById("swalInputMontoDesc").value) || 0);
+                const descMonto = Math.max(0, obtenerValorInputMoneda("#swalInputMontoDesc"));
                 const descPorc = Math.max(0, Math.min(100, parseFloat(document.getElementById("swalInputDesc").value) || 0));
                 return { cant, descMonto, descPorc };
             },
@@ -3241,7 +3327,7 @@ const verCorteXPos = async function () {
                         <td><strong>${pm.metodo}</strong></td>
                         <td class="text-center"><span class="badge bg-secondary-subtle text-dark border">${pm.moneda}</span></td>
                         <td class="text-center">${pm.conteo}</td>
-                        <td class="text-end fw-bold">${simbolo} ${parseFloat(pm.total_origen).toFixed(2)}</td>
+                        <td class="text-end fw-bold">${simbolo} ${formatearMonto(pm.total_origen, 2)}</td>
                     </tr>
                 `;
             });
@@ -3273,8 +3359,8 @@ const verCorteXPos = async function () {
                             <span class="fw-semibold text-dark">${mov.concepto}</span>
                             ${refHtml}
                         </td>
-                        <td class="text-end fw-bold font-monospace ${claseMonto}">${signo}$${parseFloat(mov.monto_usd || 0).toFixed(2)}</td>
-                        <td class="text-end fw-bold font-monospace ${claseMonto}">${signo}Bs. ${parseFloat(mov.monto_bs || 0).toFixed(2)}</td>
+                        <td class="text-end fw-bold font-monospace ${claseMonto}">${signo}$ ${formatearMonto(mov.monto_usd || 0, 2)}</td>
+                        <td class="text-end fw-bold font-monospace ${claseMonto}">${signo}Bs. ${formatearMonto(mov.monto_bs || 0, 2)}</td>
                     </tr>
                 `;
             });
@@ -3295,8 +3381,8 @@ const verCorteXPos = async function () {
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-primary-subtle border border-primary-subtle rounded-4 p-2.5 text-center h-100">
                         <span class="text-primary small fw-semibold">Efectivo Teórico</span>
-                        <h6 class="fw-bold text-primary mb-0 mt-1">$${parseFloat(rep.efectivo_esperado_usd).toFixed(2)}</h6>
-                        <small class="text-primary">Bs. ${parseFloat(rep.efectivo_esperado_bs).toFixed(2)}</small>
+                        <h6 class="fw-bold text-primary mb-0 mt-1">$ ${formatearMonto(rep.efectivo_esperado_usd, 2)}</h6>
+                        <small class="text-primary">Bs. ${formatearMonto(rep.efectivo_esperado_bs, 2)}</small>
                     </div>
                 </div>
             `
@@ -3304,8 +3390,8 @@ const verCorteXPos = async function () {
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-white border rounded-4 shadow-xs p-2.5 text-center h-100">
                         <span class="text-muted small">Vuelto entregado</span>
-                        <h6 class="fw-bold text-warning-emphasis mb-0 mt-1">-$${totalVueltoUsd.toFixed(2)}</h6>
-                        <small class="text-muted">-Bs. ${totalVueltoBs.toFixed(2)}</small>
+                        <h6 class="fw-bold text-warning-emphasis mb-0 mt-1">-$ ${formatearMonto(totalVueltoUsd, 2)}</h6>
+                        <small class="text-muted">-Bs. ${formatearMonto(totalVueltoBs, 2)}</small>
                     </div>
                 </div>
             `;
@@ -3323,36 +3409,36 @@ const verCorteXPos = async function () {
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-white border rounded-4 shadow-xs p-2.5 text-center h-100">
                         <span class="text-muted small">Apertura</span>
-                        <h6 class="fw-bold text-dark mb-0 mt-1">$${parseFloat(rep.monto_apertura_usd).toFixed(2)}</h6>
-                        <small class="text-muted">Bs. ${parseFloat(rep.monto_apertura_bs).toFixed(2)}</small>
+                        <h6 class="fw-bold text-dark mb-0 mt-1">$ ${formatearMonto(rep.monto_apertura_usd, 2)}</h6>
+                        <small class="text-muted">Bs. ${formatearMonto(rep.monto_apertura_bs, 2)}</small>
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-white border rounded-4 shadow-xs p-2.5 text-center h-100">
                         <span class="text-muted small">Ventas (${rep.cantidad_ventas})</span>
-                        <h6 class="fw-bold text-success mb-0 mt-1">$${parseFloat(rep.total_ventas_usd).toFixed(2)}</h6>
-                        <small class="text-muted">Bs. ${parseFloat(rep.total_ventas_bs).toFixed(2)}</small>
+                        <h6 class="fw-bold text-success mb-0 mt-1">$ ${formatearMonto(rep.total_ventas_usd, 2)}</h6>
+                        <small class="text-muted">Bs. ${formatearMonto(rep.total_ventas_bs, 2)}</small>
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-white border rounded-4 shadow-xs p-2.5 text-center h-100">
                         <span class="text-muted small">Ingresos Caja</span>
-                        <h6 class="fw-bold text-success mb-0 mt-1">+$${totalIngresosUsd.toFixed(2)}</h6>
-                        <small class="text-muted">+Bs. ${totalIngresosBs.toFixed(2)}</small>
+                        <h6 class="fw-bold text-success mb-0 mt-1">+$ ${formatearMonto(totalIngresosUsd, 2)}</h6>
+                        <small class="text-muted">+Bs. ${formatearMonto(totalIngresosBs, 2)}</small>
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-white border rounded-4 shadow-xs p-2.5 text-center h-100">
                         <span class="text-muted small">Retiros / Egresos</span>
-                        <h6 class="fw-bold text-danger mb-0 mt-1">-$${totalEgresosUsd.toFixed(2)}</h6>
-                        <small class="text-muted">-Bs. ${totalEgresosBs.toFixed(2)}</small>
+                        <h6 class="fw-bold text-danger mb-0 mt-1">-$ ${formatearMonto(totalEgresosUsd, 2)}</h6>
+                        <small class="text-muted">-Bs. ${formatearMonto(totalEgresosBs, 2)}</small>
                     </div>
                 </div>
                 <div class="col-6 col-md-4 col-lg-2">
                     <div class="card bg-white border rounded-4 shadow-xs p-2.5 text-center h-100">
                         <span class="text-muted small">Devoluciones (${rep.cantidad_devoluciones})</span>
-                        <h6 class="fw-bold text-danger mb-0 mt-1">-$${parseFloat(rep.total_devoluciones_usd).toFixed(2)}</h6>
-                        <small class="text-muted">-Bs. ${parseFloat(rep.total_devoluciones_bs).toFixed(2)}</small>
+                        <h6 class="fw-bold text-danger mb-0 mt-1">-$ ${formatearMonto(rep.total_devoluciones_usd, 2)}</h6>
+                        <small class="text-muted">-Bs. ${formatearMonto(rep.total_devoluciones_bs, 2)}</small>
                     </div>
                 </div>
                 ${cardEsperadoHtml}

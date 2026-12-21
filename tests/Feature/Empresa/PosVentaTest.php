@@ -2,6 +2,7 @@
 
 use App\Models\Almacen;
 use App\Models\Caja;
+use App\Models\CajaMovimiento;
 use App\Models\CajaTurno;
 use App\Models\Categoria;
 use App\Models\Cliente;
@@ -513,6 +514,11 @@ test('pos procesa devolucion de factura y revierte el stock en kardex', function
     $user->empresas()->attach($empresa->id);
     $turno = abrirTurnoTestPos($empresa, $user, $almacen);
 
+    $metodoDev = MetodoPago::firstOrCreate(
+        ['nombre' => 'Efectivo Divisas ($)'],
+        ['descripcion' => 'Efectivo USD', 'es_efectivo' => true, 'estado' => true]
+    );
+
     // 1. Crear venta de 4 camisas (Stock 20 -> 16)
     $payloadVenta = [
         'cliente_id' => $cliente->id,
@@ -531,7 +537,14 @@ test('pos procesa devolucion de factura y revierte el stock en kardex', function
                 'almacen_id' => $almacen->id,
             ],
         ],
-        'pagos' => [],
+        'pagos' => [
+            [
+                'metodo_pago_id' => $metodoDev->id,
+                'moneda' => 'USD',
+                'tasa_cambio' => 40.0000,
+                'monto' => 80.00,
+            ],
+        ],
     ];
 
     $resVenta = $this->actingAs($user)
@@ -1389,4 +1402,382 @@ test('pos procesa venta con descuento exacto por monto en usd (descuento_usd)', 
     expect((float) $detalle->precio_unitario_usd)->toBe(410.00);
     expect((float) $detalle->descuento_usd)->toBe(20.00);
     expect((float) $detalle->subtotal_usd)->toBe(390.00);
+});
+
+test('pos cuadra exacto multiples pagos en bs sin faltante ni vuelto fantasma por doble redondeo', function () {
+    $empresa = Empresa::create([
+        'rif' => 'J-90000091-1',
+        'nombre' => 'Empresa MultiPago Bs Exacto',
+        'razon_social' => 'Empresa MultiPago Bs Exacto C.A.',
+        'direccion' => 'Av. Principal',
+        'maneja_motos' => false,
+        'estado' => true,
+    ]);
+
+    EmpresaMoneda::create([
+        'empresa_id' => $empresa->id,
+        'nombre' => 'Dólares Americanos',
+        'codigo' => 'USD',
+        'simbolo' => '$',
+        'es_principal' => false,
+        'tasa_cambio' => 52.3000,
+        'estado' => true,
+    ]);
+
+    $almacen = Almacen::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'ALM-MP-1',
+        'nombre' => 'Principal',
+        'es_principal' => true,
+        'estado' => true,
+    ]);
+
+    $categoria = Categoria::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'CAT-MP-1',
+        'nombre' => 'General MP',
+        'estado' => true,
+    ]);
+
+    $producto = Producto::create([
+        'empresa_id' => $empresa->id,
+        'categoria_id' => $categoria->id,
+        'codigo_interno' => 'PRD-MP-01',
+        'nombre' => 'Producto Prueba MultiPago',
+        'unidad_medida' => 'UND',
+        'precio_costo_usd' => 5.00,
+        'precio_detal_usd' => 10.00,
+        'precio_mayorista_usd' => 9.00,
+        'aplica_iva' => false,
+        'iva_porcentaje' => 0,
+        'estado' => true,
+    ]);
+
+    ProductoStockAlmacen::create([
+        'producto_id' => $producto->id,
+        'almacen_id' => $almacen->id,
+        'cantidad_actual' => 10,
+    ]);
+
+    $cliente = Cliente::firstOrCreate(
+        ['cedula' => 'V-00000000'],
+        [
+            'nombre' => 'Consumidor',
+            'apellido' => 'Final',
+            'telefono' => '0000-0000000',
+            'correo' => 'cliente@pos.com',
+            'direccion' => 'Ciudad',
+            'tipo_cliente' => 'detal',
+            'estado' => true,
+        ]
+    );
+
+    $pagoMovil = MetodoPago::firstOrCreate(
+        ['nombre' => 'Pago Móvil'],
+        ['descripcion' => 'Pago Móvil Bs', 'es_efectivo' => false, 'estado' => true]
+    );
+    $puntoVenta = MetodoPago::firstOrCreate(
+        ['nombre' => 'Punto de Venta'],
+        ['descripcion' => 'POS Bancario', 'es_efectivo' => false, 'estado' => true]
+    );
+
+    $user = User::factory()->create(['name' => 'V-90000091']);
+    $user->assignRole('SuperAdmin');
+    $user->empresas()->attach($empresa->id);
+    $turno = abrirTurnoTestPos($empresa, $user, $almacen);
+
+    // 110 / 52.30 = 2.10, 110 / 52.30 = 2.10, 303 / 52.30 = 5.79 => suma redondeada = 9.99, pero en Bs = 523.00 exacto
+    $response = $this->actingAs($user)
+        ->withSession(['empresa_activa_id' => $empresa->id])
+        ->postJson('/pos/guardar', [
+            'cliente_id' => $cliente->id,
+            'almacen_id' => $almacen->id,
+            'caja_turno_id' => $turno->id,
+            'tipo_venta' => 'detal',
+            'tasa_cambio' => 52.3000,
+            'condicion_pago' => 'contado',
+            'items' => [
+                [
+                    'producto_id' => $producto->id,
+                    'tipo_item' => 'producto',
+                    'cantidad' => 1,
+                    'precio_unitario_usd' => 10.00,
+                    'almacen_id' => $almacen->id,
+                ],
+            ],
+            'pagos' => [
+                ['metodo_pago_id' => $pagoMovil->id, 'moneda' => 'VES', 'tasa_cambio' => 52.30, 'monto' => 110.00, 'referencia' => 'PM-1'],
+                ['metodo_pago_id' => $pagoMovil->id, 'moneda' => 'VES', 'tasa_cambio' => 52.30, 'monto' => 110.00, 'referencia' => 'PM-2'],
+                ['metodo_pago_id' => $puntoVenta->id, 'moneda' => 'VES', 'tasa_cambio' => 52.30, 'monto' => 303.00, 'referencia' => 'PV-1'],
+            ],
+        ]);
+
+    $response->assertOk()->assertJsonPath('success', true);
+
+    $venta = Venta::where('empresa_id', $empresa->id)->latest('id')->first();
+    expect($venta)->not->toBeNull();
+    expect($venta->condicion_pago)->toBe('contado');
+    expect((float) $venta->total_usd)->toBe(10.00);
+    expect((float) $venta->total_bs)->toBe(523.00);
+    expect((float) $venta->monto_pagado_usd)->toBe(10.00);
+    expect((float) $venta->monto_pagado_bs)->toBe(523.00);
+    expect((float) $venta->saldo_pendiente_usd)->toBe(0.00);
+    expect((float) $venta->vuelto_usd)->toBe(0.00);
+    expect((float) $venta->vuelto_bs)->toBe(0.00);
+    expect(CajaMovimiento::where('documento_tipo', 'venta')->where('documento_id', $venta->id)->count())->toBe(0);
+});
+
+test('pos no genera vuelto fantasma en multiples pagos en bs cuando el redondeo por fila sube un centavo', function () {
+    $empresa = Empresa::create([
+        'rif' => 'J-90000092-2',
+        'nombre' => 'Empresa MultiPago Bs Sin Vuelto',
+        'razon_social' => 'Empresa MultiPago Bs Sin Vuelto C.A.',
+        'direccion' => 'Av. Principal',
+        'maneja_motos' => false,
+        'estado' => true,
+    ]);
+
+    EmpresaMoneda::create([
+        'empresa_id' => $empresa->id,
+        'nombre' => 'Dólares Americanos',
+        'codigo' => 'USD',
+        'simbolo' => '$',
+        'es_principal' => false,
+        'tasa_cambio' => 64.3000,
+        'estado' => true,
+    ]);
+
+    $almacen = Almacen::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'ALM-MP-2',
+        'nombre' => 'Principal',
+        'es_principal' => true,
+        'estado' => true,
+    ]);
+
+    $categoria = Categoria::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'CAT-MP-2',
+        'nombre' => 'General MP 2',
+        'estado' => true,
+    ]);
+
+    $producto = Producto::create([
+        'empresa_id' => $empresa->id,
+        'categoria_id' => $categoria->id,
+        'codigo_interno' => 'PRD-MP-02',
+        'nombre' => 'Producto Prueba Sin Vuelto',
+        'unidad_medida' => 'UND',
+        'precio_costo_usd' => 5.00,
+        'precio_detal_usd' => 10.00,
+        'precio_mayorista_usd' => 9.00,
+        'aplica_iva' => false,
+        'iva_porcentaje' => 0,
+        'estado' => true,
+    ]);
+
+    ProductoStockAlmacen::create([
+        'producto_id' => $producto->id,
+        'almacen_id' => $almacen->id,
+        'cantidad_actual' => 10,
+    ]);
+
+    $cliente = Cliente::firstOrCreate(
+        ['cedula' => 'V-00000000'],
+        [
+            'nombre' => 'Consumidor',
+            'apellido' => 'Final',
+            'telefono' => '0000-0000000',
+            'correo' => 'cliente@pos.com',
+            'direccion' => 'Ciudad',
+            'tipo_cliente' => 'detal',
+            'estado' => true,
+        ]
+    );
+
+    $pagoMovil = MetodoPago::firstOrCreate(
+        ['nombre' => 'Pago Móvil'],
+        ['descripcion' => 'Pago Móvil Bs', 'es_efectivo' => false, 'estado' => true]
+    );
+
+    $user = User::factory()->create(['name' => 'V-90000092']);
+    $user->assignRole('SuperAdmin');
+    $user->empresas()->attach($empresa->id);
+    $turno = abrirTurnoTestPos($empresa, $user, $almacen);
+
+    // 300/64.30=4.67, 300/64.30=4.67, 43/64.30=0.67 => suma redondeada = 10.01, pero Bs = 643.00 exacto
+    $response = $this->actingAs($user)
+        ->withSession(['empresa_activa_id' => $empresa->id])
+        ->postJson('/pos/guardar', [
+            'cliente_id' => $cliente->id,
+            'almacen_id' => $almacen->id,
+            'caja_turno_id' => $turno->id,
+            'tipo_venta' => 'detal',
+            'tasa_cambio' => 64.3000,
+            'condicion_pago' => 'contado',
+            'items' => [
+                [
+                    'producto_id' => $producto->id,
+                    'tipo_item' => 'producto',
+                    'cantidad' => 1,
+                    'precio_unitario_usd' => 10.00,
+                    'almacen_id' => $almacen->id,
+                ],
+            ],
+            'pagos' => [
+                ['metodo_pago_id' => $pagoMovil->id, 'moneda' => 'VES', 'tasa_cambio' => 64.30, 'monto' => 300.00],
+                ['metodo_pago_id' => $pagoMovil->id, 'moneda' => 'VES', 'tasa_cambio' => 64.30, 'monto' => 300.00],
+                ['metodo_pago_id' => $pagoMovil->id, 'moneda' => 'VES', 'tasa_cambio' => 64.30, 'monto' => 43.00],
+            ],
+        ]);
+
+    $response->assertOk()->assertJsonPath('success', true);
+
+    $venta = Venta::where('empresa_id', $empresa->id)->latest('id')->first();
+    expect($venta)->not->toBeNull();
+    expect((float) $venta->vuelto_usd)->toBe(0.00);
+    expect((float) $venta->vuelto_bs)->toBe(0.00);
+    expect((float) $venta->monto_pagado_bs)->toBe(643.00);
+    expect(CajaMovimiento::where('documento_tipo', 'venta')->where('documento_id', $venta->id)->count())->toBe(0);
+});
+
+test('pos cuadra pago mixto usd y bs al centavo y rechaza contado incompleto sin mutar a credito', function () {
+    $empresa = Empresa::create([
+        'rif' => 'J-90000093-3',
+        'nombre' => 'Empresa Mixto USD Bs',
+        'razon_social' => 'Empresa Mixto USD Bs C.A.',
+        'direccion' => 'Av. Principal',
+        'maneja_motos' => false,
+        'estado' => true,
+    ]);
+
+    EmpresaMoneda::create([
+        'empresa_id' => $empresa->id,
+        'nombre' => 'Dólares Americanos',
+        'codigo' => 'USD',
+        'simbolo' => '$',
+        'es_principal' => false,
+        'tasa_cambio' => 50.0000,
+        'estado' => true,
+    ]);
+
+    $almacen = Almacen::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'ALM-MP-3',
+        'nombre' => 'Principal',
+        'es_principal' => true,
+        'estado' => true,
+    ]);
+
+    $categoria = Categoria::create([
+        'empresa_id' => $empresa->id,
+        'codigo' => 'CAT-MP-3',
+        'nombre' => 'General MP 3',
+        'estado' => true,
+    ]);
+
+    $producto = Producto::create([
+        'empresa_id' => $empresa->id,
+        'categoria_id' => $categoria->id,
+        'codigo_interno' => 'PRD-MP-03',
+        'nombre' => 'Producto Mixto',
+        'unidad_medida' => 'UND',
+        'precio_costo_usd' => 4.00,
+        'precio_detal_usd' => 10.00,
+        'precio_mayorista_usd' => 9.00,
+        'aplica_iva' => false,
+        'iva_porcentaje' => 0,
+        'estado' => true,
+    ]);
+
+    ProductoStockAlmacen::create([
+        'producto_id' => $producto->id,
+        'almacen_id' => $almacen->id,
+        'cantidad_actual' => 10,
+    ]);
+
+    $cliente = Cliente::create([
+        'cedula' => 'V-19000093',
+        'nombre' => 'Cliente',
+        'apellido' => 'Mixto',
+        'telefono' => '0414-0000000',
+        'tipo_cliente' => 'detal',
+        'direccion' => 'Ciudad',
+        'estado' => true,
+    ]);
+
+    $efectivoUsd = MetodoPago::firstOrCreate(
+        ['nombre' => 'Efectivo Divisas ($)'],
+        ['descripcion' => 'Efectivo USD', 'es_efectivo' => true, 'estado' => true]
+    );
+    $pagoMovil = MetodoPago::firstOrCreate(
+        ['nombre' => 'Pago Móvil'],
+        ['descripcion' => 'Pago Móvil Bs', 'es_efectivo' => false, 'estado' => true]
+    );
+
+    $user = User::factory()->create(['name' => 'V-90000093']);
+    $user->assignRole('SuperAdmin');
+    $user->empresas()->attach($empresa->id);
+    $turno = abrirTurnoTestPos($empresa, $user, $almacen);
+
+    // 1) Contado incompleto debe rechazarse con 422 y NO mutar a crédito
+    $respIncompleto = $this->actingAs($user)
+        ->withSession(['empresa_activa_id' => $empresa->id])
+        ->postJson('/pos/guardar', [
+            'cliente_id' => $cliente->id,
+            'almacen_id' => $almacen->id,
+            'caja_turno_id' => $turno->id,
+            'tipo_venta' => 'detal',
+            'tasa_cambio' => 50.0000,
+            'condicion_pago' => 'contado',
+            'items' => [
+                [
+                    'producto_id' => $producto->id,
+                    'tipo_item' => 'producto',
+                    'cantidad' => 1,
+                    'precio_unitario_usd' => 10.00,
+                    'almacen_id' => $almacen->id,
+                ],
+            ],
+            'pagos' => [
+                ['metodo_pago_id' => $efectivoUsd->id, 'moneda' => 'USD', 'tasa_cambio' => 50.00, 'monto' => 5.00],
+            ],
+        ]);
+
+    $respIncompleto->assertStatus(422)->assertJsonPath('success', false);
+    expect(Venta::where('empresa_id', $empresa->id)->count())->toBe(0);
+
+    // 2) Mixto exacto ($5.00 USD + Bs. 250.00 = $10.00 / Bs. 500.00)
+    $respMixto = $this->actingAs($user)
+        ->withSession(['empresa_activa_id' => $empresa->id])
+        ->postJson('/pos/guardar', [
+            'cliente_id' => $cliente->id,
+            'almacen_id' => $almacen->id,
+            'caja_turno_id' => $turno->id,
+            'tipo_venta' => 'detal',
+            'tasa_cambio' => 50.0000,
+            'condicion_pago' => 'contado',
+            'items' => [
+                [
+                    'producto_id' => $producto->id,
+                    'tipo_item' => 'producto',
+                    'cantidad' => 1,
+                    'precio_unitario_usd' => 10.00,
+                    'almacen_id' => $almacen->id,
+                ],
+            ],
+            'pagos' => [
+                ['metodo_pago_id' => $efectivoUsd->id, 'moneda' => 'USD', 'tasa_cambio' => 50.00, 'monto' => 5.00],
+                ['metodo_pago_id' => $pagoMovil->id, 'moneda' => 'VES', 'tasa_cambio' => 50.00, 'monto' => 250.00],
+            ],
+        ]);
+
+    $respMixto->assertOk()->assertJsonPath('success', true);
+    $venta = Venta::where('empresa_id', $empresa->id)->latest('id')->first();
+    expect($venta)->not->toBeNull();
+    expect($venta->condicion_pago)->toBe('contado');
+    expect((float) $venta->monto_pagado_usd)->toBe(10.00);
+    expect((float) $venta->monto_pagado_bs)->toBe(500.00);
+    expect((float) $venta->saldo_pendiente_usd)->toBe(0.00);
+    expect((float) $venta->vuelto_usd)->toBe(0.00);
 });
