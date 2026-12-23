@@ -7,10 +7,10 @@
 
 @section('estilos_adicionales')
     .g-hero {
-        background-color: #1c1917;
+        background-color: #0f3d7a;
         color: #ffffff;
         padding: 14px 16px;
-        border-bottom: 4px solid #c84214;
+        border-bottom: 4px solid #f97316;
         border-radius: 8px;
         margin-bottom: 12px;
     }
@@ -59,7 +59,7 @@
 
     .g-brand-meta {
         font-size: 8.5px;
-        color: #d6d3d1;
+        color: #dbeafe;
         margin-top: 4px;
         line-height: 1.4;
     }
@@ -68,7 +68,7 @@
         font-size: 8.5px;
         text-transform: uppercase;
         letter-spacing: 1.4px;
-        color: #a8a29e;
+        color: #93c5fd;
         font-weight: bold;
     }
 
@@ -81,7 +81,7 @@
 
     .g-doc-sub {
         font-size: 8.5px;
-        color: #d6d3d1;
+        color: #dbeafe;
         margin-top: 2px;
     }
 
@@ -104,8 +104,8 @@
         font-weight: bold;
         text-transform: uppercase;
         letter-spacing: 1.1px;
-        color: #c84214;
-        border-bottom: 1px solid #f2d2c6;
+        color: #0f3d7a;
+        border-bottom: 1px solid #fed7aa;
         padding-bottom: 3px;
         margin-bottom: 5px;
     }
@@ -136,8 +136,9 @@
     }
 
     .g-items-table th {
-        background-color: #c84214;
+        background-color: #0f3d7a;
         color: #ffffff;
+        border-bottom: 2px solid #f97316;
         font-size: 8px;
         font-weight: bold;
         text-transform: uppercase;
@@ -176,9 +177,9 @@
     }
 
     .g-tag-brand {
-        background-color: #fdf6f3;
-        color: #9a300c;
-        border-color: #f2d2c6;
+        background-color: #fff7ed;
+        color: #c2410c;
+        border-color: #fed7aa;
     }
 
     .g-bottom-grid {
@@ -191,31 +192,8 @@
         vertical-align: top;
     }
 
-    .g-pay-box {
-        border: 1px solid #e5e7eb;
-        border-radius: 6px;
-        padding: 8px 10px;
-        background-color: #ffffff;
-    }
-
-    .g-pay-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 8.5px;
-        margin-top: 3px;
-    }
-
-    .g-pay-table td {
-        padding: 3px 0;
-        border-bottom: 1px dotted #e5e7eb;
-    }
-
-    .g-pay-table tr:last-child td {
-        border-bottom: none;
-    }
-
     .g-total-card {
-        border: 1.5px solid #c84214;
+        border: 1.5px solid #0f3d7a;
         border-radius: 6px;
         overflow: hidden;
     }
@@ -231,7 +209,7 @@
     }
 
     .g-total-grand td {
-        background-color: #c84214;
+        background-color: #0f3d7a;
         color: #ffffff;
         padding: 7.5px 9px;
         font-size: 12px;
@@ -239,9 +217,9 @@
     }
 
     .g-total-bs td {
-        background-color: #fdf6f3;
-        color: #9a300c;
-        border-top: 1px solid #f2d2c6;
+        background-color: #fff7ed;
+        color: #c2410c;
+        border-top: 1px solid #fed7aa;
         padding: 5.5px 9px;
         font-size: 9.5px;
         font-weight: bold;
@@ -285,8 +263,8 @@
 
     .g-stamp {
         display: inline-block;
-        border: 1.5px dashed #c84214;
-        color: #c84214;
+        border: 1.5px dashed #f97316;
+        color: #ea580c;
         padding: 4px 12px;
         border-radius: 5px;
         font-size: 9.5px;
@@ -406,9 +384,6 @@
                 <div class="g-meta-row">
                     <span class="g-meta-label">Condición:</span>
                     <strong>{{ strtoupper($venta->condicion_pago ?? 'CONTADO') }}</strong>
-                    &nbsp;|&nbsp;
-                    <span class="g-meta-label">Tasa:</span>
-                    <strong class="font-mono">{{ $fmt($venta->tasa_cambio, 2) }} Bs.</strong>
                 </div>
                 <div class="g-meta-row">
                     <span class="g-meta-label">Vendedor:</span>
@@ -475,49 +450,8 @@
     <table class="g-bottom-grid">
         <tr>
             <td style="width: 53%; padding-right: 12px;">
-                <div class="g-pay-box">
-                    <div class="g-card-head" style="margin-bottom: 4px;">Desglose de Pagos</div>
-                    @if ($venta->pagos && $venta->pagos->count() > 0)
-                        <table class="g-pay-table">
-                            @foreach ($venta->pagos as $pago)
-                                <tr>
-                                    <td>
-                                        <strong>{{ $pago->metodoPago->nombre ?? 'Método #' . $pago->metodo_pago_id }}</strong>
-                                        @if (! empty($pago->referencia))
-                                            <span class="text-muted">(Ref: {{ $pago->referencia }})</span>
-                                        @endif
-                                    </td>
-                                    <td class="text-end font-mono">
-                                        <strong>$ {{ $fmt($pago->monto_usd, 2) }}</strong>
-                                    </td>
-                                    <td class="text-end font-mono text-muted">
-                                        Bs. {{ $fmt($pago->monto_bs, 2) }}
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </table>
-                    @else
-                        <div class="g-meta-row text-muted" style="padding: 4px 0;">
-                            Venta registrada a crédito sin abono inicial.
-                        </div>
-                    @endif
-
-                    <div style="margin-top: 6px; padding-top: 5px; border-top: 1px solid #e5e7eb; font-size: 8.5px; color: #475569;">
-                        <strong>Pagado:</strong>
-                        <span class="font-mono">$ {{ $fmt($venta->monto_pagado_usd, 2) }} (Bs. {{ $fmt($venta->monto_pagado_bs, 2) }})</span>
-                        @if ((float) $venta->vuelto_usd > 0 || (float) $venta->vuelto_bs > 0)
-                            <br><strong>Vuelto:</strong>
-                            <span class="font-mono">$ {{ $fmt($venta->vuelto_usd, 2) }} (Bs. {{ $fmt($venta->vuelto_bs, 2) }})</span>
-                        @endif
-                        @if ((float) $venta->saldo_pendiente_usd > 0)
-                            <br><strong style="color: #dc2626;">Saldo Pendiente:</strong>
-                            <span class="font-mono" style="color: #dc2626;">$ {{ $fmt($venta->saldo_pendiente_usd, 2) }} (Bs. {{ $fmt($venta->saldo_pendiente_bs, 2) }})</span>
-                        @endif
-                    </div>
-                </div>
-
                 @if (! empty($venta->observaciones))
-                    <div class="g-meta-row" style="margin-top: 8px; font-size: 8.5px;">
+                    <div class="g-meta-row" style="font-size: 8.5px;">
                         <span class="g-meta-label"><strong>Observaciones:</strong></span> {{ $venta->observaciones }}
                     </div>
                 @endif
