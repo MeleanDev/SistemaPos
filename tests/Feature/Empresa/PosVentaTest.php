@@ -1879,9 +1879,10 @@ test('empresa 3 resuelve y renderiza plantilla exclusiva de factura en html y pd
     $htmlGarantia = view($vistaGarantia, $servicio->datosParaGarantia($venta, null, false))->render();
     expect($htmlGarantia)
         ->toContain('VEN-00048')
-        ->toContain('G0Q8X4K2L9')
-        ->toContain('30 DÍAS CONTINUOS')
-        ->toContain('data:image/jpeg;base64,');
+        ->toContain('CONDICIONES GENERALES DE GARANTÍA.')
+        ->toContain('MODELO DEL EQUIPO:')
+        ->toContain('data:image/jpeg;base64,')
+        ->not->toContain('G0Q8X4K2L9');
 
     $pdfGarantiaBytes = Pdf::loadView($vistaGarantia, $servicio->datosParaGarantia($venta, null, true))
         ->setPaper('letter', 'portrait')

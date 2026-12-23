@@ -42,14 +42,14 @@
 
     .g-brand-title {
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 20px;
+        font-size: 24px;
         font-weight: bold;
         color: #ffffff;
         line-height: 1.05;
     }
 
     .g-brand-sub {
-        font-size: 8px;
+        font-size: 9.5px;
         letter-spacing: 2px;
         text-transform: uppercase;
         color: #fdba74;
@@ -58,14 +58,14 @@
     }
 
     .g-brand-meta {
-        font-size: 8px;
+        font-size: 9.5px;
         color: #dbeafe;
         margin-top: 3px;
-        line-height: 1.35;
+        line-height: 1.4;
     }
 
     .g-doc-label {
-        font-size: 8px;
+        font-size: 9.5px;
         text-transform: uppercase;
         letter-spacing: 1.4px;
         color: #93c5fd;
@@ -73,14 +73,14 @@
     }
 
     .g-doc-code {
-        font-size: 17px;
+        font-size: 20px;
         font-weight: bold;
         color: #ffffff;
         margin-top: 2px;
     }
 
     .g-doc-sub {
-        font-size: 8px;
+        font-size: 9.5px;
         color: #dbeafe;
         margin-top: 2px;
     }
@@ -90,14 +90,14 @@
         border: 1.5px solid #f97316;
         color: #0f3d7a;
         text-align: center;
-        padding: 6px 10px;
+        padding: 7px 12px;
         border-radius: 6px;
         font-weight: bold;
-        font-size: 9px;
-        letter-spacing: 0.5px;
+        font-size: 10.5px;
+        letter-spacing: 0.4px;
         text-transform: uppercase;
         margin-bottom: 10px;
-        line-height: 1.35;
+        line-height: 1.4;
     }
 
     .g-info-grid {
@@ -109,25 +109,25 @@
     .g-info-card {
         border: 1px solid #e5e7eb;
         border-radius: 6px;
-        padding: 7px 10px;
+        padding: 8px 11px;
         vertical-align: top;
         background-color: #ffffff;
     }
 
     .g-card-head {
-        font-size: 8px;
+        font-size: 9.5px;
         font-weight: bold;
         text-transform: uppercase;
         letter-spacing: 1.1px;
         color: #0f3d7a;
         border-bottom: 1px solid #fed7aa;
         padding-bottom: 3px;
-        margin-bottom: 4px;
+        margin-bottom: 5px;
     }
 
     .g-meta-row {
-        font-size: 8.5px;
-        line-height: 1.4;
+        font-size: 10.5px;
+        line-height: 1.45;
         color: #1c1917;
     }
 
@@ -135,101 +135,28 @@
         color: #64748b;
     }
 
-    .g-items-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 10px;
-        border: 1px solid #e5e7eb;
-    }
-
-    .g-items-table thead {
-        display: table-header-group;
-    }
-
-    .g-items-table tr {
-        page-break-inside: avoid;
-    }
-
-    .g-items-table th {
-        background-color: #0f3d7a;
-        color: #ffffff;
-        border-bottom: 2px solid #f97316;
-        font-size: 7.8px;
-        font-weight: bold;
-        text-transform: uppercase;
-        letter-spacing: 0.7px;
-        padding: 5.5px 7px;
-        text-align: left;
-    }
-
-    .g-items-table td {
-        font-size: 8.5px;
-        padding: 5.5px 7px;
-        border-bottom: 1px solid #e5e7eb;
-        vertical-align: middle;
-    }
-
-    .g-items-table tbody tr.g-row-alt {
-        background-color: #f8fafc;
-    }
-
-    .g-item-name {
-        font-weight: bold;
-        color: #1c1917;
-        font-size: 8.8px;
-    }
-
-    .g-tag {
-        display: inline-block;
-        font-size: 7.2px;
-        background-color: #f1f5f9;
-        color: #334155;
-        border: 1px solid #cbd5e1;
-        border-radius: 3px;
-        padding: 1px 5px;
-        margin-top: 2px;
-        margin-right: 3px;
-    }
-
-    .g-tag-brand {
-        background-color: #fff7ed;
-        color: #c2410c;
-        border-color: #fed7aa;
-    }
-
-    .g-coverage-badge {
-        display: inline-block;
-        background-color: #eff6ff;
-        color: #0f3d7a;
-        border: 1px solid #bfdbfe;
-        border-radius: 4px;
-        padding: 2px 7px;
-        font-size: 8px;
-        font-weight: bold;
-    }
-
     .g-clauses-box {
         border: 1px solid #e5e7eb;
         border-left: 3px solid #f97316;
         border-radius: 6px;
-        padding: 8px 11px;
+        padding: 9px 12px;
         background-color: #ffffff;
-        font-size: 7.6px;
-        line-height: 1.38;
+        font-size: 9px;
+        line-height: 1.42;
         color: #1e293b;
-        margin-bottom: 8px;
+        margin-bottom: 9px;
         text-align: justify;
     }
 
     .g-clauses-title {
-        font-size: 8.5px;
+        font-size: 10px;
         font-weight: bold;
         text-transform: uppercase;
         letter-spacing: 0.7px;
         color: #0f3d7a;
         border-bottom: 1px solid #fed7aa;
         padding-bottom: 3px;
-        margin-bottom: 5px;
+        margin-bottom: 6px;
     }
 
     .g-clauses-list {
@@ -239,7 +166,7 @@
     }
 
     .g-clauses-list li {
-        margin-bottom: 2.5px;
+        margin-bottom: 3px;
     }
 
     .g-clauses-list li:last-child {
@@ -249,10 +176,10 @@
     .g-reception-box {
         border: 1.5px solid #0f3d7a;
         border-radius: 6px;
-        padding: 8px 11px;
+        padding: 9px 12px;
         background-color: #ffffff;
-        margin-top: 8px;
-        margin-bottom: 8px;
+        margin-top: 9px;
+        margin-bottom: 9px;
         page-break-inside: avoid;
     }
 
@@ -262,8 +189,8 @@
     }
 
     .g-reception-table td {
-        padding: 4px 4px;
-        font-size: 8.2px;
+        padding: 5px 4px;
+        font-size: 10px;
         color: #0f3d7a;
         font-weight: bold;
         vertical-align: bottom;
@@ -272,14 +199,14 @@
     .g-fill-line {
         display: inline-block;
         border-bottom: 1px solid #475569;
-        height: 11px;
+        height: 12px;
         vertical-align: bottom;
     }
 
     .g-signatures {
         width: 100%;
         border-collapse: collapse;
-        margin-top: 14px;
+        margin-top: 16px;
         page-break-inside: avoid;
     }
 
@@ -287,7 +214,7 @@
         width: 45%;
         vertical-align: bottom;
         text-align: center;
-        font-size: 8px;
+        font-size: 9.5px;
     }
 
     .g-sig-line {
@@ -404,50 +331,6 @@
         </tr>
     </table>
 
-    <table class="g-items-table">
-        <thead>
-            <tr>
-                <th style="width: 14%;">Código</th>
-                <th style="width: 54%;">Descripción del Producto / Equipo</th>
-                <th style="width: 10%;" class="text-center">Cant.</th>
-                <th style="width: 22%;" class="text-center">Cobertura</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach ($venta->detalles as $idx => $detalle)
-                @php
-                    $nombre = $detalle->nombre_item
-                        ?? ($detalle->producto->nombre ?? ($detalle->moto->modelo ?? ($detalle->servicio->nombre ?? 'Ítem general')));
-                    $codigo = $detalle->producto?->codigo_interno
-                        ?? $detalle->moto?->referencia
-                        ?? $detalle->servicio?->codigo
-                        ?? $detalle->serial_identificador
-                        ?? ('#' . $detalle->id);
-                    $mostrarSerial = ! empty($detalle->serial_identificador) && $detalle->serial_identificador !== $codigo;
-                    $cantFormat = fmod((float) $detalle->cantidad, 1) == 0.0
-                        ? number_format((float) $detalle->cantidad, 0, ',', '.')
-                        : number_format((float) $detalle->cantidad, 2, ',', '.');
-                @endphp
-                <tr class="{{ $idx % 2 === 1 ? 'g-row-alt' : '' }}">
-                    <td class="font-mono text-muted">{{ $codigo }}</td>
-                    <td>
-                        <div class="g-item-name">{{ $nombre }}</div>
-                        @if ($mostrarSerial)
-                            <span class="g-tag font-mono">SERIAL / IMEI: {{ $detalle->serial_identificador }}</span>
-                        @endif
-                        @if (! empty($detalle->variante_texto))
-                            <span class="g-tag g-tag-brand">{{ $detalle->variante_texto }}</span>
-                        @endif
-                    </td>
-                    <td class="text-center font-mono fw-bold">{{ $cantFormat }}</td>
-                    <td class="text-center">
-                        <span class="g-coverage-badge font-mono">{{ $diasGarantia }} DÍAS CONTINUOS</span>
-                    </td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
     <div class="g-clauses-box">
         <div class="g-clauses-title">CONDICIONES GENERALES DE GARANTÍA.</div>
         <ul class="g-clauses-list">
@@ -520,7 +403,7 @@
                     <div class="g-sig-line">
                         <strong>POR LA EMPRESA / SERVICIO TÉCNICO</strong><br>
                         <span class="text-muted">{{ $empresa->nombre ?? "Goouch's" }}</span><br>
-                        <span class="text-muted" style="font-size: 7.5px;">Firma Autorizada y Sello</span>
+                        <span class="text-muted" style="font-size: 8.5px;">Firma Autorizada y Sello</span>
                     </div>
                 </td>
                 <td style="width: 10%;"></td>
@@ -528,7 +411,7 @@
                     <div class="g-sig-line">
                         <strong>RECIBIDO EN CONFORMIDAD (CLIENTE)</strong><br>
                         <span class="text-muted">{{ $nombreCliente }}</span><br>
-                        <span class="font-mono text-muted" style="font-size: 7.5px;">C.I. / RIF: {{ $venta->cliente->cedula ?? 'V-00000000' }}</span>
+                        <span class="font-mono text-muted" style="font-size: 8.5px;">C.I. / RIF: {{ $venta->cliente->cedula ?? 'V-00000000' }}</span>
                     </div>
                 </td>
             </tr>

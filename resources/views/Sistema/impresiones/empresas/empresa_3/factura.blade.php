@@ -42,14 +42,14 @@
 
     .g-brand-title {
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 22px;
+        font-size: 25px;
         font-weight: bold;
         color: #ffffff;
         line-height: 1.05;
     }
 
     .g-brand-sub {
-        font-size: 8.5px;
+        font-size: 10px;
         letter-spacing: 2px;
         text-transform: uppercase;
         color: #fdba74;
@@ -58,14 +58,14 @@
     }
 
     .g-brand-meta {
-        font-size: 8.5px;
+        font-size: 10px;
         color: #dbeafe;
         margin-top: 4px;
-        line-height: 1.4;
+        line-height: 1.45;
     }
 
     .g-doc-label {
-        font-size: 8.5px;
+        font-size: 10px;
         text-transform: uppercase;
         letter-spacing: 1.4px;
         color: #93c5fd;
@@ -73,14 +73,14 @@
     }
 
     .g-doc-code {
-        font-size: 18px;
+        font-size: 21px;
         font-weight: bold;
         color: #ffffff;
         margin-top: 2px;
     }
 
     .g-doc-sub {
-        font-size: 8.5px;
+        font-size: 10px;
         color: #dbeafe;
         margin-top: 2px;
     }
@@ -94,13 +94,13 @@
     .g-info-card {
         border: 1px solid #e5e7eb;
         border-radius: 6px;
-        padding: 8px 10px;
+        padding: 9px 11px;
         vertical-align: top;
         background-color: #ffffff;
     }
 
     .g-card-head {
-        font-size: 8px;
+        font-size: 9.5px;
         font-weight: bold;
         text-transform: uppercase;
         letter-spacing: 1.1px;
@@ -111,8 +111,8 @@
     }
 
     .g-meta-row {
-        font-size: 9px;
-        line-height: 1.45;
+        font-size: 10.5px;
+        line-height: 1.5;
         color: #1c1917;
     }
 
@@ -139,17 +139,17 @@
         background-color: #0f3d7a;
         color: #ffffff;
         border-bottom: 2px solid #f97316;
-        font-size: 8px;
+        font-size: 9.5px;
         font-weight: bold;
         text-transform: uppercase;
         letter-spacing: 0.7px;
-        padding: 6.5px 6px;
+        padding: 7.5px 7px;
         text-align: left;
     }
 
     .g-items-table td {
-        font-size: 9px;
-        padding: 6.5px 6px;
+        font-size: 10.5px;
+        padding: 7.5px 7px;
         border-bottom: 1px solid #e5e7eb;
         vertical-align: top;
     }
@@ -161,18 +161,18 @@
     .g-item-name {
         font-weight: bold;
         color: #1c1917;
-        font-size: 9.5px;
+        font-size: 11px;
     }
 
     .g-tag {
         display: inline-block;
-        font-size: 7.5px;
+        font-size: 8.5px;
         background-color: #f5f5f4;
         color: #44403c;
         border: 1px solid #e7e5e4;
         border-radius: 3px;
-        padding: 1px 5px;
-        margin-top: 2px;
+        padding: 1.5px 6px;
+        margin-top: 3px;
         margin-right: 3px;
     }
 
@@ -204,15 +204,15 @@
     }
 
     .g-total-table td {
-        padding: 4.5px 9px;
-        font-size: 9px;
+        padding: 5.5px 10px;
+        font-size: 10.5px;
     }
 
     .g-total-grand td {
         background-color: #0f3d7a;
         color: #ffffff;
-        padding: 7.5px 9px;
-        font-size: 12px;
+        padding: 8.5px 10px;
+        font-size: 14px;
         font-weight: bold;
     }
 
@@ -220,8 +220,8 @@
         background-color: #fff7ed;
         color: #c2410c;
         border-top: 1px solid #fed7aa;
-        padding: 5.5px 9px;
-        font-size: 9.5px;
+        padding: 6.5px 10px;
+        font-size: 11px;
         font-weight: bold;
     }
 
@@ -232,9 +232,9 @@
     }
 
     .g-policy {
-        font-size: 8px;
+        font-size: 9.5px;
         color: #64748b;
-        line-height: 1.45;
+        line-height: 1.5;
         margin-bottom: 18px;
     }
 
@@ -254,7 +254,7 @@
     .g-sig-line {
         border-top: 1px solid #94a3b8;
         padding-top: 4px;
-        font-size: 8px;
+        font-size: 9.5px;
         color: #64748b;
         font-weight: bold;
         text-transform: uppercase;
@@ -265,9 +265,9 @@
         display: inline-block;
         border: 1.5px dashed #f97316;
         color: #ea580c;
-        padding: 4px 12px;
+        padding: 5px 14px;
         border-radius: 5px;
-        font-size: 9.5px;
+        font-size: 11px;
         font-weight: bold;
         letter-spacing: 1.4px;
         text-transform: uppercase;
@@ -451,7 +451,7 @@
         <tr>
             <td style="width: 53%; padding-right: 12px;">
                 @if (! empty($venta->observaciones))
-                    <div class="g-meta-row" style="font-size: 8.5px;">
+                    <div class="g-meta-row" style="font-size: 10px;">
                         <span class="g-meta-label"><strong>Observaciones:</strong></span> {{ $venta->observaciones }}
                     </div>
                 @endif
