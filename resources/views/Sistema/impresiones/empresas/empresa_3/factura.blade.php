@@ -403,12 +403,15 @@
                 <th style="width: 12%;">Código</th>
                 <th style="width: 42%;">Artículo / Serial</th>
                 <th style="width: 8%;" class="text-center">Cant.</th>
-                <th style="width: 13%;" class="text-end">Unit. ($)</th>
-                <th style="width: 11%;" class="text-end">Desc. ($)</th>
-                <th style="width: 14%;" class="text-end">Total ($)</th>
+                <th style="width: 14%;" class="text-end">Unit. (Bs.)</th>
+                <th style="width: 12%;" class="text-end">Desc. (Bs.)</th>
+                <th style="width: 15%;" class="text-end">Total (Bs.)</th>
             </tr>
         </thead>
         <tbody>
+            @php
+                $tasaFactura = (float) ($venta->tasa_cambio ?? 1) > 0 ? (float) $venta->tasa_cambio : 1.0;
+            @endphp
             @foreach ($venta->detalles as $idx => $det)
                 @php
                     $codigoItem = $det->producto?->codigo_interno
@@ -417,7 +420,19 @@
                         ?? $det->serial_identificador
                         ?? ('#' . $det->id);
                     $mostrarSerial = ! empty($det->serial_identificador) && $det->serial_identificador !== $codigoItem;
-                    $totalRenglonUsd = round((float) $det->subtotal_usd + (float) $det->iva_monto_usd, 2);
+                    $precioUnitBs = (float) ($det->precio_unitario_bs ?? 0) > 0
+                        ? (float) $det->precio_unitario_bs
+                        : round((float) $det->precio_unitario_usd * $tasaFactura, 2);
+                    $descuentoDetBs = (float) ($det->descuento_bs ?? 0) > 0
+                        ? (float) $det->descuento_bs
+                        : round((float) $det->descuento_usd * $tasaFactura, 2);
+                    $subtotalDetBs = (float) ($det->subtotal_bs ?? 0) > 0
+                        ? (float) $det->subtotal_bs
+                        : round((float) $det->subtotal_usd * $tasaFactura, 2);
+                    $ivaDetBs = (float) ($det->iva_monto_bs ?? 0) > 0
+                        ? (float) $det->iva_monto_bs
+                        : round((float) $det->iva_monto_usd * $tasaFactura, 2);
+                    $totalRenglonBs = round($subtotalDetBs + $ivaDetBs, 2);
                     $cantFormat = fmod((float) $det->cantidad, 1) == 0.0
                         ? number_format((float) $det->cantidad, 0, ',', '.')
                         : number_format((float) $det->cantidad, 2, ',', '.');
@@ -437,11 +452,11 @@
                         @endif
                     </td>
                     <td class="text-center font-mono">{{ $cantFormat }}</td>
-                    <td class="text-end font-mono">$ {{ $fmt($det->precio_unitario_usd, 2) }}</td>
-                    <td class="text-end font-mono" style="color: {{ (float) $det->descuento_usd > 0 ? '#dc2626' : '#64748b' }};">
-                        {{ (float) $det->descuento_usd > 0 ? '-$ ' . $fmt($det->descuento_usd, 2) : '$ 0,00' }}
+                    <td class="text-end font-mono">Bs. {{ $fmt($precioUnitBs, 2) }}</td>
+                    <td class="text-end font-mono" style="color: {{ $descuentoDetBs > 0 ? '#dc2626' : '#64748b' }};">
+                        {{ $descuentoDetBs > 0 ? '-Bs. ' . $fmt($descuentoDetBs, 2) : 'Bs. 0,00' }}
                     </td>
-                    <td class="text-end font-mono"><strong>$ {{ $fmt($totalRenglonUsd, 2) }}</strong></td>
+                    <td class="text-end font-mono"><strong>Bs. {{ $fmt($totalRenglonBs, 2) }}</strong></td>
                 </tr>
             @endforeach
         </tbody>
@@ -462,27 +477,23 @@
                     <table class="g-total-table">
                         <tr>
                             <td class="text-muted">Subtotal Bruto</td>
-                            <td class="text-end font-mono">$ {{ $fmt($venta->monto_bruto_usd, 2) }}</td>
+                            <td class="text-end font-mono">Bs. {{ $fmt($venta->monto_bruto_bs, 2) }}</td>
                         </tr>
-                        @if ((float) $venta->descuento_usd > 0)
+                        @if ((float) $venta->descuento_bs > 0)
                             <tr>
                                 <td class="text-muted">Descuentos</td>
-                                <td class="text-end font-mono" style="color: #dc2626;">-$ {{ $fmt($venta->descuento_usd, 2) }}</td>
+                                <td class="text-end font-mono" style="color: #dc2626;">-Bs. {{ $fmt($venta->descuento_bs, 2) }}</td>
                             </tr>
                         @endif
                         <tr>
                             <td class="text-muted">Base Imponible</td>
-                            <td class="text-end font-mono">$ {{ $fmt($venta->subtotal_neto_usd, 2) }}</td>
+                            <td class="text-end font-mono">Bs. {{ $fmt($venta->subtotal_neto_bs, 2) }}</td>
                         </tr>
                         <tr>
                             <td class="text-muted">IVA</td>
-                            <td class="text-end font-mono">$ {{ $fmt($venta->iva_monto_usd, 2) }}</td>
+                            <td class="text-end font-mono">Bs. {{ $fmt($venta->iva_monto_bs, 2) }}</td>
                         </tr>
                         <tr class="g-total-grand">
-                            <td>TOTAL USD</td>
-                            <td class="text-end font-mono">$ {{ $fmt($venta->total_usd, 2) }}</td>
-                        </tr>
-                        <tr class="g-total-bs">
                             <td>TOTAL BOLÍVARES</td>
                             <td class="text-end font-mono">Bs. {{ $fmt($venta->total_bs, 2) }}</td>
                         </tr>
